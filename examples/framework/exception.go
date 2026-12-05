@@ -8,8 +8,30 @@ import (
 	"github.com/lazygo/lazygo/server"
 )
 
+// logSensitiveHeaders 记录错误日志时需脱敏的请求头（含凭据/Cookie）
+var logSensitiveHeaders = map[string]bool{
+	"Authorization":       true,
+	"Proxy-Authorization": true,
+	"Cookie":              true,
+	"Set-Cookie":          true,
+	"X-Api-Key":           true,
+}
+
+// maskHeaders 返回脱敏后的请求头副本：敏感头值统一替换为 ***，不修改原值
+func maskHeaders(h http.Header) http.Header {
+	masked := make(http.Header, len(h))
+	for k, vs := range h {
+		if logSensitiveHeaders[http.CanonicalHeaderKey(k)] {
+			masked[k] = []string{"***"}
+			continue
+		}
+		masked[k] = vs
+	}
+	return masked
+}
+
 func AppHTTPErrorHandler(err error, ctx Context) {
-	ctx.Logger().Notice("[http return error] [url: %s] [headers: %+v] [err: %+v]", ctx.Request().RequestURI, ctx.Request().Header, err)
+	ctx.Logger().Notice("[http return error] [url: %s] [headers: %+v] [err: %+v]", ctx.Request().RequestURI, maskHeaders(ctx.Request().Header), err)
 	if ctx.ResponseWriter().Committed {
 		return
 	}
