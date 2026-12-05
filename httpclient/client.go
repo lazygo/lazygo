@@ -103,8 +103,21 @@ func (hc *Client) ReadRequest(data []byte, encoding string) (io.Reader, error) {
 
 }
 
+// defaultRetryTimes 按 HTTP 方法幂等性决定默认重试次数：
+// 幂等方法（GET/HEAD/OPTIONS/PUT/DELETE）允许传输错误重试 3 次；
+// 非幂等方法（POST/PATCH 等）默认不重试，避免重放导致重复创建/重复执行。
+// 调用方可通过 HeaderRetayTimes 显式覆盖。
+func defaultRetryTimes(httpMethod string) int {
+	switch strings.ToUpper(httpMethod) {
+	case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodPut, http.MethodDelete:
+		return 3
+	default:
+		return 0
+	}
+}
+
 func (hc *Client) Request(ctx context.Context, httpMethod string, url string, body []byte, headers map[string]string) ([]byte, int, error) {
-	retryTimes := 3
+	retryTimes := defaultRetryTimes(httpMethod)
 	if headers[HeaderRetayTimes] != "" {
 		retry, err := strconv.Atoi(headers[HeaderRetayTimes])
 		if err != nil {
