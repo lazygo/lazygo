@@ -5,7 +5,10 @@ import (
 	"sync"
 
 	"github.com/lazygo/lazygo/internal"
+	"golang.org/x/sync/singleflight"
 )
+
+var flights singleflight.Group
 
 type Config struct {
 	Name    string            `json:"name" toml:"name"`
@@ -33,7 +36,8 @@ type Cache[T any] interface {
 }
 
 type cacheImpl[T any] struct {
-	b backend
+	name string
+	b    backend
 }
 
 // Get 从缓存获取数据，未命中时返回零值,false,nil
@@ -48,6 +52,7 @@ func (c *cacheImpl[T]) Get(key string) (T, bool, error) {
 }
 
 // Remember 缓存穿透：命中时直接返回缓存值，未命中时调用fn并将结果写入缓存
+// 同实例同key的并发回源只执行一次fn，其他调用共享结果
 // 返回值的第二个参数为true表示命中缓存
 func (c *cacheImpl[T]) Remember(key string, fn func() (T, error), ttl int64) (T, bool, error) {
 	var ret T
@@ -59,15 +64,25 @@ func (c *cacheImpl[T]) Remember(key string, fn func() (T, error), ttl int64) (T,
 		err = json.Unmarshal(data, &ret)
 		return ret, true, err
 	}
-	ret, err = fn()
+
+	result, err, _ := flights.Do(c.name+"\x00"+key, func() (any, error) {
+		value, err := fn()
+		if err != nil {
+			return nil, err
+		}
+		data, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		if err := c.b.Set(key, data, ttl); err != nil {
+			return nil, err
+		}
+		return data, nil
+	})
 	if err != nil {
 		return ret, false, err
 	}
-	data, err = json.Marshal(ret)
-	if err != nil {
-		return ret, false, err
-	}
-	err = c.b.Set(key, data, ttl)
+	err = json.Unmarshal(result.([]byte), &ret)
 	return ret, false, err
 }
 
@@ -130,13 +145,13 @@ func Init(conf []Config, defaultAdapter string) error {
 	return manager.init(conf, defaultAdapter)
 }
 
-// Instance 获取缓存实例，每次调用新建泛型外壳（外壳无状态）
+// Instance 获取缓存实例，每次调用新建泛型外壳，共享底层后端与回源请求
 func Instance[T any](name string) (Cache[T], error) {
 	a, ok := manager.Load(name)
 	if !ok {
 		return nil, ErrInstanceUninitialized
 	}
-	return &cacheImpl[T]{b: a.(backend)}, nil
+	return &cacheImpl[T]{name: name, b: a.(backend)}, nil
 }
 
 // Get 从默认缓存实例获取数据，未命中时ok为false

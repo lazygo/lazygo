@@ -4,6 +4,8 @@ package cache
 
 import (
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -91,6 +93,117 @@ func TestGenericRemember(t *testing.T) {
 		return cacheUser{}, sentinel
 	}, 60)
 	assert.ErrorIs(err, sentinel)
+}
+
+func TestRememberConcurrent(t *testing.T) {
+	assert := testify.New(t)
+	setupCache(t)
+
+	const workers = 16
+	var calls atomic.Int32
+	start := make(chan struct{})
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var enteredOnce sync.Once
+	errCh := make(chan error, workers)
+
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			user, hit, err := Remember("remember_concurrent", func() (cacheUser, error) {
+				calls.Add(1)
+				enteredOnce.Do(func() { close(entered) })
+				<-release
+				return cacheUser{Id: 10, Name: "x"}, nil
+			}, 60)
+			if err == nil && (hit || user.Id != 10 || user.Name != "x") {
+				err = errors.New("unexpected Remember result")
+			}
+			errCh <- err
+		}()
+	}
+
+	close(start)
+	<-entered
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+	wg.Wait()
+	close(errCh)
+
+	for err := range errCh {
+		assert.NoError(err)
+	}
+	assert.Equal(int32(1), calls.Load())
+}
+
+func TestRememberConcurrentAcrossInstances(t *testing.T) {
+	assert := testify.New(t)
+	setupCache(t)
+	err := memory.Init([]memory.Config{
+		{Name: "cache_test_a", Capacity: 100},
+		{Name: "cache_test_b", Capacity: 100},
+	})
+	assert.NoError(err)
+	err = Init([]Config{
+		{
+			Name:    "cache_test_a",
+			Adapter: "memory",
+			Option:  map[string]string{"name": "cache_test_a"},
+		},
+		{
+			Name:    "cache_test_b",
+			Adapter: "memory",
+			Option:  map[string]string{"name": "cache_test_b"},
+		},
+	}, "cache_test")
+	assert.NoError(err)
+
+	cacheA, err := Instance[cacheUser]("cache_test_a")
+	assert.NoError(err)
+	cacheB, err := Instance[cacheUser]("cache_test_b")
+	assert.NoError(err)
+
+	type rememberResult struct {
+		id   uint64
+		user cacheUser
+		hit  bool
+		err  error
+	}
+	start := make(chan struct{})
+	results := make(chan rememberResult, 2)
+	var calls atomic.Int32
+	remember := func(c Cache[cacheUser], id uint64) {
+		<-start
+		user, hit, err := c.Remember("remember_shared_key", func() (cacheUser, error) {
+			calls.Add(1)
+			time.Sleep(50 * time.Millisecond)
+			return cacheUser{Id: id}, nil
+		}, 60)
+		results <- rememberResult{id: id, user: user, hit: hit, err: err}
+	}
+	go remember(cacheA, 1)
+	go remember(cacheB, 2)
+	close(start)
+
+	for i := 0; i < 2; i++ {
+		result := <-results
+		assert.NoError(result.err)
+		assert.False(result.hit)
+		assert.Equal(result.id, result.user.Id)
+	}
+	assert.Equal(int32(2), calls.Load())
+
+	userA, foundA, err := cacheA.Get("remember_shared_key")
+	assert.NoError(err)
+	assert.True(foundA)
+	assert.Equal(uint64(1), userA.Id)
+	userB, foundB, err := cacheB.Get("remember_shared_key")
+	assert.NoError(err)
+	assert.True(foundB)
+	assert.Equal(uint64(2), userB.Id)
 }
 
 func TestGenericTTL(t *testing.T) {
