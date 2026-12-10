@@ -14,7 +14,7 @@ func Throttle(n int64, duration time.Duration) server.MiddlewareFunc {
 	return func(next server.HandlerFunc) server.HandlerFunc {
 		return framework.BaseHandlerFunc(func(ctx framework.Context) error {
 			cacheTicker := cacheModel.NewTickerCache(ctx)
-			ok, err := cacheTicker.Can(ctx.GetRoutePath(), n, duration)
+			ok, err := cacheTicker.Can(ctx, ctx.GetRoutePath(), n, duration)
 			if err != nil {
 				ctx.Logger().Error("[msg: ticker cache error] [error: db error] [err: %v]", err)
 				return errors.ErrDBError

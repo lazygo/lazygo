@@ -34,7 +34,7 @@ type Locker interface {
 	LockFunc(ctx context.Context, resource string, ttl uint64, fn func() any) (any, error)
 }
 
-type Releaser interface {
+type Releaser = interface {
 	// Release 释放锁
 	// 内部使用带3s超时的独立ctx执行，可重复调用（幂等）
 	Release() error
@@ -92,6 +92,11 @@ func Instance(name string) (Locker, error) {
 		return nil, ErrAdapterUninitialized
 	}
 	return a.(Locker), nil
+}
+
+// DefaultName 获取默认锁实例名称
+func DefaultName() string {
+	return manager.defaultName
 }
 
 // Lock 分布式自旋锁
