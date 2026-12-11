@@ -1280,6 +1280,8 @@ lazygo 搭建的服务可编译为 C 共享库（`-buildmode=c-shared`），供 
 窄字符（`char`，UTF-8）两种构建，随 `UNICODE` 开关切换。代码位于 [examples/dylib](examples/dylib)，
 也可通过 `lazygo create 包名 目录名 dylib` 直接创建 dylib 项目。
 
+示例还通过 `Group.Cron` 注册了 `cron/test` 定时任务：动态库初始化时先执行一次，之后每分钟执行一次，结果输出到 stdout。该任务使用默认的进程内限流器和执行锁，不依赖 Redis 或外部 Locker。
+
 ### 宿主 API（hostbridge.h）
 
 | 函数 | 方向 | 说明 |
@@ -1295,7 +1297,7 @@ lazygo 搭建的服务可编译为 C 共享库（`-buildmode=c-shared`），供 
 examples/dylib/
 ├── main.go          // //export 宿主 API 入口（Init/AsyncSend/Request/EventLoop）
 ├── bridge.go        // callHandle 投递分发 + TCHAR↔Go string 转换
-├── server.go        // lazygo 服务启动 + echo 演示路由 + 事件桥（CallWrapper）
+├── server.go        // lazygo 服务启动 + echo 路由 + Cron 示例 + 事件桥（CallWrapper）
 ├── main.h/main.c    // 内部 C 头与助手（TCHAR 宏、InvokeCallback/InvokeSend、CopyString）
 ├── hostbridge.h     // 对外公共头（自包含，宿主侧只需它）
 └── tests/dylib_test.c  // C 接口测试（EventLoop/CALLBACK 双模式、HTTP 全链路回环）

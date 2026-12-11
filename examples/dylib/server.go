@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"path"
 	"strconv"
 	"sync/atomic"
 	"time"
 
+	"github.com/lazygo/lazygo/cron"
 	"github.com/lazygo/lazygo/server"
 )
 
@@ -31,6 +33,14 @@ func initServer(listenAddr, dataDir string, cb func(rid uint64, uri string, resp
 
 	s := server.New()
 	s.Group("/api/rest").Get("echo", echoHandler)
+	s.Group("/cron").Cron(
+		"test",
+		"@every 1m",
+		cronExampleHandler,
+		cron.WithRunOnStart(),
+		cron.WithTimeout(10*time.Second),
+	)
+	s.EnableCronJobs(server.WithCronOutput(os.Stdout))
 
 	ctx := context.Background()
 
@@ -81,6 +91,12 @@ func echoHandler(c server.Context) error {
 		"rid":  rid,
 		"body": string(response.Body),
 	})
+}
+
+// cronExampleHandler 演示动态库中的定时任务，启动时先执行一次，之后每分钟执行。
+func cronExampleHandler(c server.Context) error {
+	content := fmt.Sprintf("cron test executed, job: %v, time: %s\n", c.Value("cron.job"), time.Now().Format(time.RFC3339))
+	return c.Blob(http.StatusOK, server.MIMETextPlain, []byte(content))
 }
 
 // request 宿主 -> 库方向：把宿主的事件/请求注入库内事件系统，并按 rid 等待响应。
