@@ -7,6 +7,7 @@ import (
 
 	"github.com/lazygo/lazygo/examples/framework"
 	"github.com/lazygo/lazygo/examples/model"
+	"github.com/lazygo/lazygo/redis"
 )
 
 const (
@@ -39,18 +40,11 @@ func (mdl *TickerCache) Can(ctx context.Context, scene string, n int64, duration
 	}
 	window := time.Now().Unix() / seconds
 	key := fmt.Sprintf(mdl.format, scene, window)
-	reply := mdl.Incr(ctx, key)
-	if reply.Err() != nil {
-		return false, reply.Err()
+	val, err := redis.IncrWithExpireScript.Run(ctx, mdl.Client, []string{key}, seconds).Int64()
+	if err != nil {
+		return false, err
 	}
-	mdl.Expire(ctx, key, duration)
-
-	val := reply.Val()
-	if val > n {
-		return false, nil
-	}
-
-	return true, nil
+	return val <= n, nil
 }
 
 // Allow 实现cron触发限流语义，同一任务名称在同一period周期内仅放行一次。

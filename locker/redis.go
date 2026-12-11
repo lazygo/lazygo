@@ -21,7 +21,7 @@ type redisAdapter struct {
 }
 
 // UnlockScript 释放锁脚本：仅当持有者匹配时删除，避免误删他人锁
-const UnlockScript = `
+const unlockScript = `
 	if redis.call("GET", KEYS[1]) == ARGV[1] then
 		return redis.call("DEL", KEYS[1])
 	else
@@ -29,7 +29,8 @@ const UnlockScript = `
 	end
 `
 
-var unlockScript = goredis.NewScript(UnlockScript)
+// UnlockScript 仅在锁持有者token匹配时删除key，避免误删其他实例持有的锁。
+var UnlockScript = goredis.NewScript(unlockScript)
 
 // newRedisLocker 初始化redis适配器
 func newRedisLocker(opt map[string]string) (Locker, error) {
@@ -90,7 +91,7 @@ func (r *redisAdapter) Lock(ctx context.Context, resource string, ttl uint64) (R
 			rctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			for retry := r.retry; retry > 0; retry-- {
-				releaseErr = unlockScript.Run(rctx, r.conn, []string{resource}, token).Err()
+				releaseErr = UnlockScript.Run(rctx, r.conn, []string{resource}, token).Err()
 				if releaseErr == nil {
 					return
 				}
@@ -154,7 +155,7 @@ func (r *redisAdapter) TryLock(resource string, ttl uint64) (Releaser, bool, err
 			rctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			for retry := r.retry; retry > 0; retry-- {
-				releaseErr = unlockScript.Run(rctx, r.conn, []string{resource}, token).Err()
+				releaseErr = UnlockScript.Run(rctx, r.conn, []string{resource}, token).Err()
 				if releaseErr == nil {
 					return
 				}
