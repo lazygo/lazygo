@@ -23,12 +23,12 @@ var (
 	ErrEventURIRequired  = errors.New("uri is required")
 )
 
-type EventManager struct {
+type eventManager struct {
 	event  sync.Map
 	server *Server
 }
 
-func (em *EventManager) Get(method, subject string) *Event {
+func (em *eventManager) Get(method, subject string) *Event {
 	e, _ := em.event.LoadOrStore(fmt.Sprintf("%s:%s", method, subject), &Event{
 		server:  em.server,
 		method:  method,

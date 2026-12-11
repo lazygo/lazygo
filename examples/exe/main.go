@@ -5,21 +5,18 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"net/http"
 	"os"
 	"os/signal"
-	"runtime"
-	"time"
+	"syscall"
 
-	"github.com/lazygo/lazygo/examples/app/worker"
+	"github.com/lazygo/lazygo/cron"
 	"github.com/lazygo/lazygo/examples/config"
 	"github.com/lazygo/lazygo/examples/framework"
+	cacheModel "github.com/lazygo/lazygo/examples/model/cache"
 	"github.com/lazygo/lazygo/examples/router"
+	"github.com/lazygo/lazygo/locker"
+	"github.com/lazygo/lazygo/server"
 )
-
-func init() {
-	runtime.GOMAXPROCS(runtime.NumCPU())
-}
 
 func main() {
 
@@ -33,32 +30,26 @@ func main() {
 		log.Fatalf("[msg: load config file error] [err: %v]", err)
 	}
 
-	httpServer := framework.Server()
-	httpServer.Debug = config.ServerConfig.Debug
+	app := framework.Server()
+	app.Debug = config.ServerConfig.Debug
 
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
-	// Start server
-	go func() {
-		fmt.Println("Listen " + config.ServerConfig.Addr)
-		err = router.Init(httpServer).Start(ctx, config.ServerConfig.Addr)
-		if err != nil && err != http.ErrServerClosed {
-			log.Printf("[msg: shutting down the server] [err: %v]", err)
-			httpServer.Logger.Fatal("shutting down the server")
-		}
-	}()
+	lockerInstance, err := locker.Instance(locker.DefaultName())
+	if err != nil {
+		log.Fatalf("[msg: get locker error] [err: %v]", err)
+	}
 
-	worker.Bootstrap(framework.WrapContext(httpServer.NewIOWriterContext(ctx, os.Stdout)))
-
-	// Wait for interrupt signal to gracefully shutdown the server with a timeout of 10 seconds.
-	// Use a buffered channel to avoid missing signals as recommended for signal.Notify
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, os.Interrupt)
-	<-quit
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if err := httpServer.Shutdown(ctx); err != nil {
-		log.Printf("[msg: shutting down the server] [err: %v]", err)
-		httpServer.Logger.Fatal(err)
+	fmt.Println("Listen " + config.ServerConfig.Addr)
+	app = router.Attach(app).EnableCronJobs(
+		server.WithCronOutput(os.Stdout),
+		server.WithCronRunnerOptions(
+			cron.WithLimiter(cacheModel.NewTickerCache(nil)),
+			cron.WithLocker(lockerInstance),
+		),
+	)
+	if err := app.Start(ctx, config.ServerConfig.Addr); err != nil {
+		log.Printf("[msg: application stopped with error] [err: %v]", err)
 	}
 }

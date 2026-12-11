@@ -1,6 +1,6 @@
 # lazygo
 
-lazygo 是一个 Go 语言 Web 框架，提供路由、控制器、模型层（SQL数据库/缓存/分布式锁）等常用组件，帮助快速搭建 HTTP 服务。
+lazygo 是一个 Go 语言 Web 框架，提供路由、定时任务、控制器、模型层（SQL数据库/缓存/分布式锁）等常用组件，帮助快速搭建 HTTP 服务。
 
 ## 目录
 
@@ -16,6 +16,7 @@ lazygo 是一个 Go 语言 Web 框架，提供路由、控制器、模型层（S
   - [中间件](#中间件)
   - [静态文件](#静态文件)
   - [其他说明](#其他说明)
+- [定时任务（Cron）](#定时任务cron)
 - [控制器](#控制器)
   - [控制器的定义](#控制器的定义)
   - [控制器方法的定义规则](#控制器方法的定义规则)
@@ -117,8 +118,9 @@ make build
 │   └── model.go
 ├── pkg                              // 组件包，例如支付sdk组件、云服务sdk组件等
 │   └── ...
-├── router                           // 路由，需要注册路由后，才能通过http访问服务
+├── router                           // 路由与定时任务注册
 │   ├── base.go                      // 基础路由，注册一些全局有效的中间件
+│   ├── cron.go                      // 定时任务示例
 │   └── ...                          // 业务路由，可以注册uri到控制器
 └── utils                            // 工具
     ├── cache_key.go                 // 缓存key
@@ -402,6 +404,94 @@ ctx.Event(server.MethodWebSocket, "market").Broadcast(ctx, &server.EventData{
 ```
 
 `Call` 方法同理，但连接来自进程内调用桥 `server.CallWrapper(ctx, callback)`，适合同进程模块间复用路由体系做 RPC。典型应用形态：交易/行情桥接服务接受客户端 WebSocket 订阅，业务请求走 `app.WebSocket(uri, controller)` 复用同一套控制器，服务端通过 `Broadcast` 向频道内的所有连接推送数据。
+
+## 定时任务（Cron）
+
+Cron 已集成到 `server.Server`，与 HTTP 服务共用启动、关闭、Context、Controller 和中间件体系。任务通过独立的任务表调度，**不会加入 HTTP 路由，外部请求无法访问任务 Handler**。
+
+### 启用与启动
+
+通过 `EnableCronJobs` 启用任务并配置输出和 Runner 依赖，再调用 `Start` 统一启动：
+
+```go
+app := router.Attach(httpServer).EnableCronJobs(
+    server.WithCronOutput(os.Stdout),
+    server.WithCronRunnerOptions(
+        cron.WithLimiter(cacheModel.NewTickerCache(nil)),
+        cron.WithLocker(lockerInstance),
+    ),
+)
+
+err = app.Start(ctx, config.ServerConfig.Addr)
+```
+
+所有任务和配置都应在 `Start` 前完成。`Start` 会统一校验 Cron 表达式和任务参数；`Shutdown` 或 `Close` 会同时停止 HTTP 和 Cron。未调用 `EnableCronJobs` 时，仅注册任务不会启动调度。
+
+### 注册任务
+
+根命名空间直接使用 `Server.Cron`：
+
+```go
+app.Cron(
+    "refresh-config",
+    "@hourly",
+    func(ctx server.Context) error {
+        return RefreshConfig(ctx)
+    },
+    cron.WithTimeout(30*time.Second),
+)
+```
+
+使用 Group 注册时，Group 前缀作为任务命名空间，Group 中间件会在每次执行时生效：
+
+```go
+orders := app.Group("orders", middleware.Audit)
+orders.Cron(
+    "clean-expired",
+    "0 2 * * *",
+    server.Controller(controller.OrderController{}, "CleanExpired"),
+    cron.WithTimeout(30*time.Second),
+    cron.WithDistributed(300),
+    cron.WithRetry(cron.RetryPolicy{
+        MaxAttempts: 3,
+        Backoff:     time.Second,
+    }),
+)
+```
+
+上述任务名为 `orders/clean-expired`，只用于日志、限流和锁，不是 URL。Cron 表达式支持标准五段格式、`@daily`、`@hourly`、`@every 1h30m` 以及 `CRON_TZ=Asia/Shanghai` 时区前缀。
+
+### 任务选项
+
+| 选项 | 说明 |
+|---|---|
+| `WithTimeout` | 单次尝试的超时时间，0 表示不限制 |
+| `WithRunOnStart` | 启动时提前执行下一次计划，并消费该次计划 |
+| `WithOverlap` | 前次未结束时的策略：`OverlapSkip`（默认）、`OverlapWait`、`OverlapAllow` |
+| `WithRetry` | 设置最大尝试次数、指数退避和退避上限，默认仅执行一次 |
+| `WithDistributed` | 启用周期去重和执行锁，参数为锁 TTL（秒） |
+
+分布式锁 TTL 应覆盖全部尝试及退避时间，并且必须大于非零 `Timeout`。Cron 本身不具备自动续锁能力。
+
+### Context、中间件与输出
+
+每次任务尝试都会创建独立 Context，并执行 `Pre → Use → Group → Handler` 中间件链。Handler 返回的原始错误直接交给 Runner 重试，不经过 `HTTPErrorHandler`。
+
+Context 中可以读取：
+
+```go
+ctx.Request().Method      // server.MethodCron
+ctx.GetRoutePath()        // 任务名，如 orders/clean-expired
+ctx.Value("cron.job")     // 任务名
+```
+
+响应输出会先写入单次执行的独立 buffer，再串行写入 `WithCronOutput` 指定的 writer，避免并发任务交错输出。传入 `nil` 或未设置输出时丢弃响应。
+
+### 多实例与重启
+
+默认使用进程内限流器和执行锁，无需初始化 Redis。多实例部署时，通过 `WithCronRunnerOptions` 分别注入共享的 `TriggerLimiter` 和 `Locker`；只有设置 `WithDistributed` 的任务才使用这些实现。
+
+Cron 调度是内存型的：停机期间错过的周期不补跑，进程重启后从下一次计划重新开始。任务应按至少一次执行设计并保持幂等；不能丢失的业务任务需要额外的持久化任务队列。
 
 ## 控制器
 

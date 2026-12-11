@@ -2,6 +2,7 @@ package server
 
 import (
 	stdContext "context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -37,7 +38,8 @@ type Server struct {
 	router           *Router
 	notFoundHandler  HandlerFunc
 	pool             sync.Pool
-	eventManager     *EventManager
+	eventManager     *eventManager
+	cronManager      *cronManager
 	Http             *http.Server
 	Listener         net.Listener
 	Debug            bool
@@ -73,7 +75,8 @@ func New() (s *Server) {
 		ListenerNetwork: "tcp",
 	}
 	s.common.add = s.Add
-	s.eventManager = &EventManager{server: s}
+	s.eventManager = &eventManager{server: s}
+	s.cronManager = &cronManager{config: cronConfig{output: io.Discard}}
 	s.Http.Handler = s
 	s.HTTPOKHandler = s.DefaultHTTPOKHandler
 	s.HTTPErrorHandler = s.DefaultHTTPErrorHandler
@@ -245,10 +248,36 @@ func (s *Server) Event(method, subject string) *Event {
 	return s.eventManager.Get(method, subject)
 }
 
-// Start starts an HTTP server.
+// Start 启动Cron和HTTP服务并阻塞，直到HTTP退出或ctx取消。
+// ctx取消后会并发关闭两个组件；HTTP启动失败时会自动停止Cron。
 func (s *Server) Start(ctx stdContext.Context, address string) error {
 	s.Http.Addr = address
-	return s.StartServer(ctx, s.Http)
+	if err := s.startCron(ctx); err != nil {
+		return err
+	}
+	serverResult := make(chan error, 1)
+	go func() {
+		serverResult <- s.StartServer(ctx, s.Http)
+	}()
+	select {
+	case <-ctx.Done():
+		shutdownCtx, cancel := stdContext.WithTimeout(stdContext.Background(), cronShutdownTimeout)
+		defer cancel()
+		shutdownErr := s.Shutdown(shutdownCtx)
+		startErr := <-serverResult
+		if startErr == http.ErrServerClosed {
+			startErr = nil
+		}
+		return errors.Join(shutdownErr, startErr)
+	case httpErr := <-serverResult:
+		shutdownCtx, cancel := stdContext.WithTimeout(stdContext.Background(), cronShutdownTimeout)
+		defer cancel()
+		cronErr := s.stopCron(shutdownCtx)
+		if httpErr == http.ErrServerClosed {
+			httpErr = nil
+		}
+		return errors.Join(httpErr, cronErr)
+	}
 }
 
 // StartServer starts a custom http server.
@@ -271,16 +300,26 @@ func (s *Server) StartServer(ctx stdContext.Context, h *http.Server) (err error)
 	return h.Serve(s.Listener)
 }
 
-// Close immediately stops the server.
-// It internally calls `http.Server#Close()`.
+// Close 立即关闭HTTP服务，并取消Cron任务、等待其退出或达到关闭时限。
 func (s *Server) Close() error {
-	return s.Http.Close()
+	httpErr := s.Http.Close()
+	ctx, cancel := stdContext.WithTimeout(stdContext.Background(), cronShutdownTimeout)
+	defer cancel()
+	return errors.Join(httpErr, s.stopCron(ctx))
 }
 
-// Shutdown stops the server gracefully.
-// It internally calls `http.Server#Shutdown()`.
+// Shutdown 并发停止Cron调度、取消任务并关闭HTTP服务，等待完成或ctx超时。
 func (s *Server) Shutdown(ctx stdContext.Context) error {
-	return s.Http.Shutdown(ctx)
+	cronResult := make(chan error, 1)
+	go func() {
+		cronResult <- s.stopCron(ctx)
+	}()
+	httpErr := s.Http.Shutdown(ctx)
+	var cronErr error
+	if cronResult != nil {
+		cronErr = <-cronResult
+	}
+	return errors.Join(httpErr, cronErr)
 }
 
 func applyMiddleware(h HandlerFunc, middleware ...MiddlewareFunc) HandlerFunc {

@@ -29,7 +29,7 @@ func TestTickerCacheAllowUsesSharedPeriod(t *testing.T) {
 
 	const ttl = time.Hour
 	format := t.Name() + ":%s:%d"
-	scene := "worker:job:" + t.Name()
+	scene := "cron:job:" + t.Name()
 	key := fmt.Sprintf(format, scene, time.Now().Unix()/int64(ttl.Seconds()))
 	defer client.Del(ctx, key)
 	testify.NoError(t, client.Del(ctx, key).Err())

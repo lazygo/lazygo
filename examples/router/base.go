@@ -8,7 +8,8 @@ import (
 	"github.com/lazygo/lazygo/examples/framework"
 )
 
-func Init(app *server.Server) *server.Server {
+// Attach 将应用中间件和路由挂载到Server，并返回同一个Server以支持链式配置。
+func Attach(app *server.Server) *server.Server {
 
 	// 请求前去除url中 .json 后缀
 	app.Pre(middleware.StripUrlSuffix)
@@ -43,6 +44,7 @@ func Init(app *server.Server) *server.Server {
 	ThirdRouter(app.Group("/api/third"))
 	OpenRouter(app.Group("/api/open"))
 	EventRouter(app.Group("/event"))
+	CronRouter(app.Group("/cron"))
 
 	return app
 }

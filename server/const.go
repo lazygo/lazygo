@@ -31,6 +31,8 @@ const (
 	MethodWebSocket = "WEBSOCKET"
 	// MethodCall can be used to call a function.
 	MethodCall = "CALL"
+	// MethodCron identifies an internal cron execution context; it is not registered in the HTTP router.
+	MethodCron = "CRON"
 )
 
 // Headers

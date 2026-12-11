@@ -1,6 +1,10 @@
 package server
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/lazygo/lazygo/cron"
+)
 
 type (
 	// Group is a set of sub-routes for a specified route. It can be used for inner
@@ -41,6 +45,20 @@ func (g *Group) Add(method, path string, handler HandlerFunc, middleware ...Midd
 	m = append(m, g.middleware...)
 	m = append(m, middleware...)
 	g.server.Add(method, g.concat(g.prefix, path), handler, m...)
+}
+
+// Cron 在Group命名空间下注册定时Handler任务，不加入HTTP路由。
+// 任务名由Group前缀和name组成，Group中间件会在每次任务尝试时执行，options用于配置Runner执行策略。
+func (g *Group) Cron(name, spec string, handler HandlerFunc, options ...cron.JobOption) {
+	middleware := make([]MiddlewareFunc, len(g.middleware))
+	copy(middleware, g.middleware)
+	g.server.addCron(&cronTask{
+		name:       strings.Trim(g.concat(g.prefix, name), "/\\"),
+		spec:       spec,
+		handler:    handler,
+		middleware: middleware,
+		options:    options,
+	})
 }
 
 // Group creates a new sub-group with prefix and optional sub-group-level middleware.

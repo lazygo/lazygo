@@ -53,7 +53,7 @@ func (mdl *TickerCache) Can(ctx context.Context, scene string, n int64, duration
 	return true, nil
 }
 
-// Allow 实现worker触发限流语义，同一任务名称在同一period周期内仅放行一次。
+// Allow 实现cron触发限流语义，同一任务名称在同一period周期内仅放行一次。
 func (mdl *TickerCache) Allow(ctx context.Context, name string, period time.Duration) (bool, error) {
-	return mdl.Can(ctx, "worker:job:"+name, 1, period)
+	return mdl.Can(ctx, "cron:job:"+name, 1, period)
 }

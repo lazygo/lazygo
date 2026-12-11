@@ -3,6 +3,7 @@ package controller
 import (
 	"fmt"
 	"io"
+	"time"
 
 	request "github.com/lazygo/lazygo/examples/app/request/debug"
 	"github.com/lazygo/lazygo/examples/framework"
@@ -21,6 +22,12 @@ func (ctl *DebugController) ClientIP() error {
 	content += fmt.Sprintf("%v\n", ctl.Ctx.Request().Header.Get("X-Forwarded-For"))
 	content += fmt.Sprintf("%#v\n", ctl.Ctx.Request().Header)
 
+	return ctl.Ctx.Blob(200, server.MIMETextPlain, []byte(content))
+}
+
+// CronTest 输出示例定时任务的名称和执行时间。
+func (ctl *DebugController) CronTest() error {
+	content := fmt.Sprintf("cron test executed, job: %v, time: %s\n", ctl.Ctx.Value("cron.job"), time.Now().Format(time.RFC3339))
 	return ctl.Ctx.Blob(200, server.MIMETextPlain, []byte(content))
 }
 
