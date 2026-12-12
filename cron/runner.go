@@ -19,6 +19,10 @@ var (
 	LogError = func(format string, v ...any) { log.Output(2, fmt.Sprintf(format, v...)) }
 )
 
+var (
+	ErrCronAlreadyStarted = errors.New("cron runner already started")
+)
+
 // RunnerOption 在Runner启动前修改其依赖或行为配置。
 type RunnerOption func(*Runner)
 
@@ -97,7 +101,7 @@ func (r *Runner) Register(job Job) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.started {
-		return errors.New("cron runner already started")
+		return ErrCronAlreadyStarted
 	}
 	if _, ok := r.names[job.Name]; ok {
 		return fmt.Errorf("cron job %s already registered", job.Name)
@@ -117,7 +121,7 @@ func (r *Runner) Start(ctx context.Context) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.started {
-		return errors.New("cron runner already started")
+		return ErrCronAlreadyStarted
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	r.started = true

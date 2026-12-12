@@ -88,6 +88,11 @@ func (s *Server) addCron(task *cronTask) {
 	s.cronManager.tasks = append(s.cronManager.tasks, task)
 }
 
+// StartCron 仅校验并启动Cron任务，不启动HTTP服务。
+func (s *Server) StartCron(ctx stdContext.Context) error {
+	return s.startCron(ctx)
+}
+
 // startCron 在HTTP监听前编译全部任务并启动Runner。
 func (s *Server) startCron(ctx stdContext.Context) error {
 	if !s.cronManager.enabled {
@@ -148,6 +153,11 @@ func (s *cronManager) flushOutput(output *bytes.Buffer) error {
 	defer s.outputMu.Unlock()
 	_, err := s.config.output.Write(output.Bytes())
 	return err
+}
+
+// StopCron 仅停止Cron调度和运行中的任务，不影响HTTP服务。
+func (s *Server) StopCron(ctx stdContext.Context) error {
+	return s.stopCron(ctx)
 }
 
 // stopCron 停止调度并等待任务退出或ctx超时；未启用或未启动Cron时直接返回nil。

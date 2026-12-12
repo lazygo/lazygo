@@ -181,6 +181,7 @@ func TestServerCloseStopsCron(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for cron job")
 	}
+	testify.True(t, s.HTTPRunning())
 	testify.NoError(t, s.Close())
 	select {
 	case <-stopped:
@@ -192,6 +193,98 @@ func TestServerCloseStopsCron(t *testing.T) {
 		testify.NoError(t, err)
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for server to close")
+	}
+	testify.False(t, s.HTTPRunning())
+}
+
+func TestServerHTTPControlKeepsUnifiedCronRunning(t *testing.T) {
+	started := make(chan struct{})
+	stopped := make(chan struct{})
+	s := New()
+	s.Cron("independent-control", "@hourly", func(ctx Context) error {
+		close(started)
+		<-ctx.Done()
+		close(stopped)
+		return ctx.Err()
+	}, cron.WithRunOnStart())
+	s.EnableCronJobs()
+	ctx, cancel := stdContext.WithCancel(stdContext.Background())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		result <- s.Start(ctx, "127.0.0.1:0")
+	}()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for unified cron job")
+	}
+
+	stopCtx, stopCancel := stdContext.WithTimeout(stdContext.Background(), 2*time.Second)
+	defer stopCancel()
+	testify.NoError(t, s.StopHTTP(stopCtx))
+	testify.False(t, s.HTTPRunning())
+	select {
+	case err := <-result:
+		t.Fatalf("unified Start returned after StopHTTP: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	select {
+	case <-stopped:
+		t.Fatal("StopHTTP stopped the cron job")
+	default:
+	}
+
+	testify.NoError(t, s.StartHTTP(stdContext.Background(), "127.0.0.1:0"))
+	testify.True(t, s.HTTPRunning())
+	cancel()
+	select {
+	case err := <-result:
+		testify.NoError(t, err)
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for unified Start to stop")
+	}
+	select {
+	case <-stopped:
+	default:
+		t.Fatal("cron job did not stop with unified Start")
+	}
+}
+
+func TestServerIndependentCronAndHTTPLifecycle(t *testing.T) {
+	started := make(chan struct{})
+	stopped := make(chan struct{})
+	s := New()
+	s.Cron("independent", "@hourly", func(ctx Context) error {
+		close(started)
+		<-ctx.Done()
+		close(stopped)
+		return ctx.Err()
+	}, cron.WithRunOnStart())
+	s.EnableCronJobs()
+	testify.NoError(t, s.StartCron(stdContext.Background()))
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for independent cron start")
+	}
+	testify.False(t, s.HTTPRunning())
+	testify.NoError(t, s.StartHTTP(stdContext.Background(), "127.0.0.1:0"))
+	testify.True(t, s.HTTPRunning())
+	testify.Error(t, s.StartHTTP(stdContext.Background(), "127.0.0.1:0"))
+
+	stopCtx, cancel := stdContext.WithTimeout(stdContext.Background(), 2*time.Second)
+	defer cancel()
+	testify.NoError(t, s.StopHTTP(stopCtx))
+	testify.False(t, s.HTTPRunning())
+	testify.NoError(t, s.StartHTTP(stdContext.Background(), "127.0.0.1:0"))
+	testify.True(t, s.HTTPRunning())
+	testify.NoError(t, s.StopHTTP(stopCtx))
+	testify.NoError(t, s.StopCron(stopCtx))
+	select {
+	case <-stopped:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for independent cron stop")
 	}
 }
 

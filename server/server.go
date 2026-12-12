@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"runtime/debug"
 	"sync"
+
+	"github.com/lazygo/lazygo/cron"
 )
 
 type (
@@ -47,6 +49,12 @@ type Server struct {
 	HTTPOKHandler    HTTPOKHandler
 	Logger           *log.Logger
 	ListenerNetwork  string
+	httpMu           sync.Mutex
+	httpRunning      bool
+	httpDone         chan struct{}
+	httpErr          error
+	lifecycleDone    chan struct{}
+	lifecycleOnce    sync.Once
 }
 
 var (
@@ -73,6 +81,7 @@ func New() (s *Server) {
 		Http:            new(http.Server),
 		maxParam:        new(int),
 		ListenerNetwork: "tcp",
+		lifecycleDone:   make(chan struct{}),
 	}
 	s.common.add = s.Add
 	s.eventManager = &eventManager{server: s}
@@ -248,40 +257,45 @@ func (s *Server) Event(method, subject string) *Event {
 	return s.eventManager.Get(method, subject)
 }
 
-// Start 启动Cron和HTTP服务并阻塞，直到HTTP退出或ctx取消。
-// ctx取消后会并发关闭两个组件；HTTP启动失败时会自动停止Cron。
+// Start 启动Cron和HTTP服务并阻塞，直到ctx取消、Shutdown或Close关闭整个Server。
+// 独立停止或重启HTTP不会结束Start，也不会停止Cron；HTTP启动失败时会自动停止Cron。
 func (s *Server) Start(ctx stdContext.Context, address string) error {
-	s.Http.Addr = address
+	cronAlreadyStarted := false
 	if err := s.startCron(ctx); err != nil {
-		return err
+		if !errors.Is(err, cron.ErrCronAlreadyStarted) {
+			return err
+		}
+		cronAlreadyStarted = true
 	}
-	serverResult := make(chan error, 1)
-	go func() {
-		serverResult <- s.StartServer(ctx, s.Http)
-	}()
+	if err := s.StartHTTP(ctx, address); err != nil {
+		if cronAlreadyStarted {
+			return err
+		}
+		shutdownCtx, cancel := stdContext.WithTimeout(stdContext.Background(), cronShutdownTimeout)
+		defer cancel()
+		return errors.Join(err, s.stopCron(shutdownCtx))
+	}
+
 	select {
 	case <-ctx.Done():
-		shutdownCtx, cancel := stdContext.WithTimeout(stdContext.Background(), cronShutdownTimeout)
-		defer cancel()
-		shutdownErr := s.Shutdown(shutdownCtx)
-		startErr := <-serverResult
-		if startErr == http.ErrServerClosed {
-			startErr = nil
-		}
-		return errors.Join(shutdownErr, startErr)
-	case httpErr := <-serverResult:
-		shutdownCtx, cancel := stdContext.WithTimeout(stdContext.Background(), cronShutdownTimeout)
-		defer cancel()
-		cronErr := s.stopCron(shutdownCtx)
-		if httpErr == http.ErrServerClosed {
-			httpErr = nil
-		}
-		return errors.Join(httpErr, cronErr)
+	case <-s.lifecycleDone:
 	}
+	shutdownCtx, cancel := stdContext.WithTimeout(stdContext.Background(), cronShutdownTimeout)
+	defer cancel()
+	shutdownErr := s.Shutdown(shutdownCtx)
+	s.httpMu.Lock()
+	done := s.httpDone
+	s.httpMu.Unlock()
+	<-done
+	startErr := s.httpResult()
+	if errors.Is(startErr, http.ErrServerClosed) {
+		startErr = nil
+	}
+	return errors.Join(shutdownErr, startErr)
 }
 
-// StartServer starts a custom http server.
-func (s *Server) StartServer(ctx stdContext.Context, h *http.Server) (err error) {
+// listenAndServe 配置并阻塞运行指定HTTP Server，是Start和StartHTTP共用的内部实现。
+func (s *Server) listenAndServe(ctx stdContext.Context, h *http.Server) (err error) {
 	// Setup
 	if s.Logger != nil {
 		h.ErrorLog = s.Logger
@@ -300,8 +314,83 @@ func (s *Server) StartServer(ctx stdContext.Context, h *http.Server) (err error)
 	return h.Serve(s.Listener)
 }
 
+// StartHTTP 以非阻塞方式仅启动HTTP服务，成功绑定监听地址后返回。
+// 重复启动返回错误；停止后再次调用会创建新的http.Server实例。
+func (s *Server) StartHTTP(ctx stdContext.Context, address string) error {
+	s.httpMu.Lock()
+	if s.httpRunning {
+		s.httpMu.Unlock()
+		return errors.New("http server already running")
+	}
+	listener, err := newListener(address, s.ListenerNetwork)
+	if err != nil {
+		s.httpMu.Unlock()
+		return err
+	}
+	s.Http = &http.Server{Addr: address}
+	s.Listener = listener
+	s.httpRunning = true
+	s.httpDone = make(chan struct{})
+	s.httpErr = nil
+	done := s.httpDone
+	h := s.Http
+	s.httpMu.Unlock()
+
+	go func() {
+		err := s.listenAndServe(ctx, h)
+		s.httpMu.Lock()
+		s.httpErr = err
+		s.httpRunning = false
+		close(done)
+		s.httpMu.Unlock()
+	}()
+	return nil
+}
+
+// HTTPRunning 返回通过Start或StartHTTP启动的HTTP服务当前是否正在运行。
+func (s *Server) HTTPRunning() bool {
+	s.httpMu.Lock()
+	defer s.httpMu.Unlock()
+	return s.httpRunning
+}
+
+// httpResult 返回本次HTTP服务退出时的错误，由done关闭保证可见性。
+func (s *Server) httpResult() error {
+	s.httpMu.Lock()
+	defer s.httpMu.Unlock()
+	return s.httpErr
+}
+
+// StopHTTP 仅停止HTTP服务并等待退出，不影响Cron任务；未运行时直接返回nil。
+func (s *Server) StopHTTP(ctx stdContext.Context) error {
+	s.httpMu.Lock()
+	if !s.httpRunning {
+		s.httpMu.Unlock()
+		return nil
+	}
+	h := s.Http
+	done := s.httpDone
+	s.httpMu.Unlock()
+
+	err := h.Shutdown(ctx)
+	select {
+	case <-done:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// stopLifecycle 通知阻塞中的Start退出，重复调用保持幂等。
+func (s *Server) stopLifecycle() {
+	s.lifecycleOnce.Do(func() {
+		close(s.lifecycleDone)
+	})
+}
+
 // Close 立即关闭HTTP服务，并取消Cron任务、等待其退出或达到关闭时限。
 func (s *Server) Close() error {
+	defer s.stopLifecycle()
 	httpErr := s.Http.Close()
 	ctx, cancel := stdContext.WithTimeout(stdContext.Background(), cronShutdownTimeout)
 	defer cancel()
@@ -310,6 +399,7 @@ func (s *Server) Close() error {
 
 // Shutdown 并发停止Cron调度、取消任务并关闭HTTP服务，等待完成或ctx超时。
 func (s *Server) Shutdown(ctx stdContext.Context) error {
+	defer s.stopLifecycle()
 	cronResult := make(chan error, 1)
 	go func() {
 		cronResult <- s.stopCron(ctx)
