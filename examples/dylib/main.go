@@ -23,6 +23,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"unsafe"
+
+	"github.com/lazygo/lazygo/examples/config"
 )
 
 func init() {
@@ -42,6 +44,10 @@ var DeliveryMode C.DeliveryMode
 //export Init
 func Init(listenAddr *C.TCHAR, listenPort C.int, dataPath *C.TCHAR, mode C.DeliveryMode, handle C.uintptr_t) C.int {
 	DeliveryMode = mode
+	if err := config.Init("config.toml"); err != nil {
+		callHandle(handle, ErrorRID, "error", []byte(err.Error()))
+		return -1
+	}
 	serverAddr := fmt.Sprintf("%s:%d", cmp.Or(TCharGoString(listenAddr), "127.0.0.1"), cmp.Or(int(listenPort), 8080))
 	dataDir := cmp.Or(TCharGoString(dataPath), filepath.Join(os.TempDir(), "lazygo-dylib-data"))
 

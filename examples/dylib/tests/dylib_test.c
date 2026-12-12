@@ -22,11 +22,13 @@ typedef wchar_t tchar_t;
     #define LIT(s) L##s
     #define FMT_S "%ls"
     #define tstr_cmp wcscmp
+    #define tstr_contains wcsstr
 #else
 typedef char tchar_t;
     #define LIT(s) s
     #define FMT_S "%s"
     #define tstr_cmp strcmp
+    #define tstr_contains strstr
 #endif
 
 #define TEST_PORT 18099
@@ -125,6 +127,8 @@ int main(int argc, char** argv) {
     memset(uri, 0, sizeof(uri));
     memset(resp, 0, sizeof(resp));
     uint64_t rid = EventLoop(uri, 256, resp, 4096);
+    printf("[Init event] rid: %llu, uri: " FMT_S ", body: " FMT_S "\n",
+           (unsigned long long)rid, uri, resp);
     CHECK(rid == RID_INITIALIZED && tstr_cmp(uri, LIT("initialized")) == 0,
           "Init 完成事件经 EventLoop 取出");
 
@@ -135,12 +139,31 @@ int main(int argc, char** argv) {
     // C-API Request 的语义：把事件派发给库内部 HTTP 路由（/event/<uri>）并同步返回其结果，
     // 不经过宿主——宿主只收到 REST/WS 处理器经 Event.Request 发来的请求（见 test_http_roundtrip）。
     tchar_t result[512] = {0};
-    int req_ret = Request(42, LIT("test.api"), LIT(""), LIT("{\"msg\":\"ping\"}"), result, 511);
+    int req_ret = Request(42, LIT("/event/test.api"), LIT(""), LIT("{\"msg\":\"ping\"}"), result, 511);
     printf("[Debug] C-API Request 响应: " FMT_S "\n", result);
     CHECK(req_ret == 0, "C-API Request 内部路由同步返回");
 
+    // 初始化只启动 Cron；HTTP 由宿主通过 Request 控制。
+    memset(result, 0, sizeof(result));
+    req_ret = Request(43, LIT("/event/http_status"), LIT(""), LIT(""), result, 511);
+    CHECK(req_ret == 0 && tstr_contains(result, LIT("\"status\":\"stopped\"")) != NULL,
+          "Init 后 HTTP 默认停止");
+    memset(result, 0, sizeof(result));
+    req_ret = Request(44, LIT("/event/http_start"), LIT(""), LIT(""), result, 511);
+    CHECK(req_ret == 0 && tstr_contains(result, LIT("\"status\":\"running\"")) != NULL,
+          "Request http.start 启动 HTTP");
+
     // 生产全链路：HTTP 客户端 -> 库 -> EventLoop -> 宿主 AsyncSend -> HTTP 响应
     test_http_roundtrip();
+
+    memset(result, 0, sizeof(result));
+    req_ret = Request(45, LIT("/event/http_stop"), LIT(""), LIT(""), result, 511);
+    CHECK(req_ret == 0 && tstr_contains(result, LIT("\"status\":\"stopped\"")) != NULL,
+          "Request http.stop 停止 HTTP");
+    memset(result, 0, sizeof(result));
+    req_ret = Request(46, LIT("/event/http_status"), LIT(""), LIT(""), result, 511);
+    CHECK(req_ret == 0 && tstr_contains(result, LIT("\"status\":\"stopped\"")) != NULL,
+          "停止后 HTTP 状态查询");
 
     printf("=== 通过 %d 项，失败 %d 项 ===\n", g_pass, g_fail);
     return g_fail > 0;

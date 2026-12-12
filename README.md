@@ -249,7 +249,7 @@ err := app.Close()
 
 **特殊方法**
 
-以下两个不是标准 HTTP 方法，而是**替代传输层**：让 WebSocket 连接和进程内调用复用框架的路由与控制器体系。客户端发出的每条消息会被转换为 method=WEBSOCKET（或 CALL）的内部请求，按消息中的 `uri` 走路由分发，响应再按 `rid` 配对送回。
+以下两个不是标准 HTTP 方法，而是**统一事件传输入口**：让 WebSocket 长连接和进程内 Call 调用复用框架的路由、控制器与中间件体系。传入消息会被转换为 method=WEBSOCKET（或 CALL）的内部请求，按消息中的 `uri` 走路由分发，响应再按 `rid` 配对送回。
 
 | 注册方法 | 方法名 | 说明 |
 |---|---|---|
@@ -369,11 +369,11 @@ app.Get("/assets/*", server.AssetHandler("/assets/", assets, "assets"))
 
 - `app.Router().GetList()` 返回全部已注册的路由（方法+路径），可用于启动时打印路由表
 - 404 默认由 `server.NotFoundHandler` 处理，可通过 `app.Get("/", server.NotFoundHandler)` 等方式自定义；统一错误/成功响应格式可覆盖 `app.HTTPErrorHandler` / `app.HTTPOKHandler`（见 examples 的 `framework/app.go`）
-- 请求处理过程中的数据传递与响应输出见[上下文Context](#上下文context)一章（待补充）
+- 请求处理过程中的数据传递与响应输出见[上下文Context](#上下文context)一章
 
 #### WebSocket 与 Call（事件通道）
 
-`WEBSOCKET` / `CALL` 方法路由与配套的事件机制用于**长连接 RPC** 场景：客户端（WebSocket 连接或进程内调用桥）发送的数据帧 `EventData{rid, uri, header, body}` 会被框架转换成内部请求——`uri` 决定路由、`body` 作为请求体、`rid` 用于请求响应配对——分发到 `app.WebSocket(uri, handler)` / `app.Call(uri, handler)` 注册的处理函数，处理结果按 `rid` 配对联回发送方。
+`WEBSOCKET` / `CALL` 方法路由与配套的事件机制用于**统一事件驱动 RPC**：WebSocket 长连接或进程内调用桥发送的 `EventData{rid, uri, header, body}` 会被框架转换成内部请求——`uri` 决定路由、`body` 作为请求体、`rid` 用于请求响应配对——分发到 `app.WebSocket(uri, handler)` / `app.Call(uri, handler)` 注册的处理函数，处理结果按 `rid` 配对联回发送方。
 
 连接侧的典型接入流程：
 
@@ -405,6 +405,8 @@ ctx.Event(server.MethodWebSocket, "market").Broadcast(ctx, &server.EventData{
 
 `Call` 方法同理，但连接来自进程内调用桥 `server.CallWrapper(ctx, callback)`，适合同进程模块间复用路由体系做 RPC。典型应用形态：交易/行情桥接服务接受客户端 WebSocket 订阅，业务请求走 `app.WebSocket(uri, controller)` 复用同一套控制器，服务端通过 `Broadcast` 向频道内的所有连接推送数据。
 
+examples 中的 `EventRouter` 同时维护 WebSocket 和 Call 路由，统一使用 `/event` 前缀。系统控制也复用 Call 入口：`/event/http_start`、`/event/http_stop`、`/event/http_status` 分别用于启动、停止和查询 HTTP 服务；它们调用 `SystemController`，独立操作 HTTP 而不影响 Cron。
+
 ## 定时任务（Cron）
 
 Cron 已集成到 `server.Server`，与 HTTP 服务共用启动、关闭、Context、Controller 和中间件体系。任务通过独立的任务表调度，**不会加入 HTTP 路由，外部请求无法访问任务 Handler**。
@@ -426,6 +428,8 @@ err = app.Start(ctx, config.ServerConfig.Addr)
 ```
 
 所有任务和配置都应在 `Start` 前完成。`Start` 会统一校验 Cron 表达式和任务参数；`Shutdown` 或 `Close` 会同时停止 HTTP 和 Cron。未调用 `EnableCronJobs` 时，仅注册任务不会启动调度。
+
+需要独立控制两类服务时，可使用 `StartCron` / `StopCron` 和非阻塞的 `StartHTTP` / `StopHTTP`；`HTTPRunning()` 返回统一或独立启动的 HTTP 服务运行状态。`StartHTTP` 成功绑定监听地址后即返回，HTTP 停止后可以再次启动。即使通过 `Start` 同时启动 HTTP 和 Cron，独立停止或重启 HTTP 也不会停止 Cron 或导致 `Start` 返回。
 
 ### 注册任务
 
@@ -649,7 +653,7 @@ func (r *ToolsUploadRequest) Clear() {
 
 ## 上下文Context
 
-Context 封装了一次 HTTP 请求处理的完整环境：请求与响应对象、路由参数、请求级数据存取和响应输出方法。它贯穿中间件、控制器和服务的整个调用链，并实现了标准库 `context.Context` 接口（Deadline/Done/Err 跟随请求的 context，可安全传递给下游的异步任务）。
+Context 封装了一次 HTTP 请求、WebSocket/Call 事件或 Cron 执行的完整环境：请求与响应对象、路由或任务标识、数据存取和响应输出方法。它贯穿中间件、控制器和服务的整个调用链，并实现标准库 `context.Context` 接口（Deadline/Done/Err 跟随当前执行上下文，可传递给下游任务）。
 
 ### 请求数据
 
@@ -1273,7 +1277,7 @@ body, statusCode, err := c.Request(ctx, http.MethodPost, "https://api.example.co
 ## 动态库（c-shared）示例
 
 lazygo 搭建的服务可编译为 C 共享库（`-buildmode=c-shared`），供 C 程序、脚本引擎（如 MQL）等
-宿主加载：库内置的 HTTP/WS 服务器跑在 Go 自己的 goroutine 上，宿主通过
+宿主加载：库提供 HTTP/WS/Cron 能力，HTTP 默认停止，可由宿主按需启动；宿主通过
 `Init`/`EventLoop`/`AsyncSend`/`Request` 四个 C API 与库双向交互；每个请求经三种
 **投递模式**之一线程安全地交给宿主执行——函数指针回调（纯 C 宿主）、Windows 窗口消息
 （GUI 宿主）、事件队列轮询（脚本/服务宿主，推荐）——ABI 支持宽字符（`wchar_t`）与
@@ -1282,24 +1286,29 @@ lazygo 搭建的服务可编译为 C 共享库（`-buildmode=c-shared`），供 
 
 示例还通过 `Group.Cron` 注册了 `cron/test` 定时任务：动态库初始化时先执行一次，之后每分钟执行一次，结果输出到 stdout。该任务使用默认的进程内限流器和执行锁，不依赖 Redis 或外部 Locker。
 
+dylib 初始化只启动 Cron，不启动 HTTP。宿主通过 `Request` 传入路由中声明的完整 URI `/event/http_start`、`/event/http_status`、`/event/http_stop`，由 SystemController 统一处理。响应中的 `status` 字段为 `running/stopped`。HTTP 启动和停止均不影响 Cron 运行。
+
+业务与结构代码已分离：dylib 与 exe 统一通过 `router.Attach` 注册路由和中间件，业务逻辑放在对应 Controller 中。初始化通过 `config.Init("config.toml")` 复用服务端配置，默认从进程工作目录读取配置文件。`runtime.go` 负责 Cron 与宿主事件桥，`main.go`、`bridge.go` 负责 C ABI 导出、回调和字符转换，无需在业务代码中处理 C 类型。
+
 ### 宿主 API（hostbridge.h）
 
 | 函数 | 方向 | 说明 |
 |---|---|---|
-| `Init(addr, port, dataDir, mode, handle)` | 宿主→库 | 启动服务；`mode` 取 `DELIVERY_MODE_*`，`handle` 随模式为回调函数指针或窗口句柄 |
+| `Init(addr, port, dataDir, mode, handle)` | 宿主→库 | 初始化配置并启动Cron与事件桥，HTTP默认停止；`mode` 取 `DELIVERY_MODE_*`，`handle` 随模式为回调函数指针或窗口句柄 |
 | `EventLoop(uri, szURI, resp, szResp)` | 库→宿主 | 事件队列模式：宿主主循环轮询取请求（返回 rid，0 表示空） |
 | `AsyncSend(rid, uri, header, body)` | 宿主→库 | 宿主回送/推送事件，按 rid 配对挂起的请求 |
-| `Request(rid, uri, header, body, resp, szResp)` | 宿主→库 | 同步调用：派发给库内部 `/event/<uri>` 路由并返回其结果（不经过宿主） |
+| `Request(rid, uri, header, body, resp, szResp)` | 宿主→库 | 同步调用：按 uri 对应的库内部路由执行并返回结果（不经过宿主） |
 
 ### 目录结构
 
 ```text
 examples/dylib/
+├── runtime.go       // Cron 启动、事件桥和宿主请求运行时
 ├── main.go          // //export 宿主 API 入口（Init/AsyncSend/Request/EventLoop）
 ├── bridge.go        // callHandle 投递分发 + TCHAR↔Go string 转换
-├── server.go        // lazygo 服务启动 + echo 路由 + Cron 示例 + 事件桥（CallWrapper）
 ├── main.h/main.c    // 内部 C 头与助手（TCHAR 宏、InvokeCallback/InvokeSend、CopyString）
 ├── hostbridge.h     // 对外公共头（自包含，宿主侧只需它）
+├── testdata/config.toml // C 测试使用的独立控制台日志配置
 └── tests/dylib_test.c  // C 接口测试（EventLoop/CALLBACK 双模式、HTTP 全链路回环）
 ```
 
@@ -1333,6 +1342,7 @@ CGO_ENABLED=1 GOOS=linux GOARCH=amd64 \
 ```bash
 # 构建 dylib 到 /tmp 后：
 cc -I. tests/dylib_test.c -DUNICODE=1 -L/tmp -lhostbridge -o /tmp/dylib_test
-DYLD_LIBRARY_PATH=/tmp /tmp/dylib_test            # EVENT_LOOP 模式（生产同款）
-DYLD_LIBRARY_PATH=/tmp /tmp/dylib_test callback   # CALLBACK 模式（函数指针回调）
+# 从 testdata 运行，使 config.Init 读取独立的测试配置
+(cd testdata && DYLD_LIBRARY_PATH=/tmp /tmp/dylib_test)            # EVENT_LOOP 模式
+(cd testdata && DYLD_LIBRARY_PATH=/tmp /tmp/dylib_test callback)   # CALLBACK 模式
 ```

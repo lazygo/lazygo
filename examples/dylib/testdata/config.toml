@@ -1,0 +1,56 @@
+[logger]
+default = "console-log"
+
+[[logger.adapter]]
+name = "app-log"
+adapter = "console"
+level = 7
+
+[[logger.adapter]]
+name = "access-log"
+adapter = "console"
+level = 7
+
+[[logger.adapter]]
+name = "error-log"
+adapter = "console"
+level = 7
+
+[[logger.adapter]]
+name = "console-log"
+adapter = "console"
+level = 7
+
+[server]
+addr = "127.0.0.1:0"
+debug = false
+
+[[redis]]
+name = "lazygo-cache"
+host = "127.0.0.1"
+port = 6379
+
+[[memory]]
+name = "memory"
+capacity = 100
+
+[cache]
+default = "cache"
+[[cache.adapter]]
+name = "cache"
+adapter = "memory"
+option = {name = "memory"}
+
+[locker]
+default = "locker"
+[[locker.adapter]]
+name = "locker"
+adapter = "redis"
+option = {name = "lazygo-cache"}
+
+[httpdns]
+default = "dns"
+[[httpdns.adapter]]
+name = "dns"
+adapter = "baidu"
+option = {account = "", secret = ""}

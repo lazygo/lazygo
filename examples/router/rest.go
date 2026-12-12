@@ -8,6 +8,7 @@ import (
 
 // RestRouter 注册RESTful API
 func RestRouter(g *server.Group) {
+	g.Get("echo", server.Controller(controller.SystemController{}, "Echo"))
 
 	g = g.Group("", middleware.User, middleware.AuthUser)
 
