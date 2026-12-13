@@ -1288,13 +1288,13 @@ lazygo 搭建的服务可编译为 C 共享库（`-buildmode=c-shared`），供 
 
 dylib 初始化只启动 Cron，不启动 HTTP。宿主通过 `Request` 传入路由中声明的完整 URI `/event/http_start`、`/event/http_status`、`/event/http_stop`，由 SystemController 统一处理。响应中的 `status` 字段为 `running/stopped`。HTTP 启动和停止均不影响 Cron 运行。
 
-业务与结构代码已分离：dylib 与 exe 统一通过 `router.Attach` 注册路由和中间件，业务逻辑放在对应 Controller 中。初始化通过 `config.Init("config.toml")` 复用服务端配置，默认从进程工作目录读取配置文件。`runtime.go` 负责 Cron 与宿主事件桥，`main.go`、`bridge.go` 负责 C ABI 导出、回调和字符转换，无需在业务代码中处理 C 类型。
+业务与结构代码已分离：dylib 与 exe 统一通过 `router.Attach` 注册路由和中间件，业务逻辑放在对应 Controller 中。初始化通过 `Init` 新增的 `cfg` 参数传入配置文件路径或配置内容，并复用服务端的 `config.Init` / `config.InitConfig`。`runtime.go` 负责 Cron 与宿主事件桥，`main.go`、`bridge.go` 负责 C ABI 导出、回调和字符转换，无需在业务代码中处理 C 类型。
 
 ### 宿主 API（hostbridge.h）
 
 | 函数 | 方向 | 说明 |
 |---|---|---|
-| `Init(addr, port, dataDir, mode, handle)` | 宿主→库 | 初始化配置并启动Cron与事件桥，HTTP默认停止；`mode` 取 `DELIVERY_MODE_*`，`handle` 随模式为回调函数指针或窗口句柄 |
+| `Init(addr, port, dataDir, cfg, mode, handle)` | 宿主→库 | 根据cfg路径或内容初始化配置，启动Cron与事件桥，HTTP默认停止；`mode` 取 `DELIVERY_MODE_*`，`handle` 随模式为回调函数指针或窗口句柄 |
 | `EventLoop(uri, szURI, resp, szResp)` | 库→宿主 | 事件队列模式：宿主主循环轮询取请求（返回 rid，0 表示空） |
 | `AsyncSend(rid, uri, header, body)` | 宿主→库 | 宿主回送/推送事件，按 rid 配对挂起的请求 |
 | `Request(rid, uri, header, body, resp, szResp)` | 宿主→库 | 同步调用：按 uri 对应的库内部路由执行并返回结果（不经过宿主） |

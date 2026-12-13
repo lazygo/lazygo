@@ -25,6 +25,7 @@ import (
 	"unsafe"
 
 	"github.com/lazygo/lazygo/examples/config"
+	"github.com/lazygo/pkg/goutils"
 )
 
 func init() {
@@ -42,11 +43,19 @@ const (
 var DeliveryMode C.DeliveryMode
 
 //export Init
-func Init(listenAddr *C.TCHAR, listenPort C.int, dataPath *C.TCHAR, mode C.DeliveryMode, handle C.uintptr_t) C.int {
+func Init(listenAddr *C.TCHAR, listenPort C.int, dataPath *C.TCHAR, cfg *C.TCHAR, mode C.DeliveryMode, handle C.uintptr_t) C.int {
 	DeliveryMode = mode
-	if err := config.Init("config.toml"); err != nil {
-		callHandle(handle, ErrorRID, "error", []byte(err.Error()))
-		return -1
+	cfgStr := TCharGoString(cfg)
+	if goutils.IsValidPath(cfgStr) {
+		if err := config.Init(cfgStr); err != nil {
+			callHandle(handle, ErrorRID, "error", []byte(err.Error()))
+			return -1
+		}
+	} else {
+		if err := config.InitConfig([]byte(cfgStr)); err != nil {
+			callHandle(handle, ErrorRID, "error", []byte(err.Error()))
+			return -1
+		}
 	}
 	serverAddr := fmt.Sprintf("%s:%d", cmp.Or(TCharGoString(listenAddr), "127.0.0.1"), cmp.Or(int(listenPort), 8080))
 	dataDir := cmp.Or(TCharGoString(dataPath), filepath.Join(os.TempDir(), "lazygo-dylib-data"))

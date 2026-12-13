@@ -111,7 +111,7 @@ int main(int argc, char** argv) {
 #endif
     );
 
-    int ret = Init(LIT("127.0.0.1"), TEST_PORT, NULL,
+    int ret = Init(LIT("127.0.0.1"), TEST_PORT, NULL, LIT("config.toml"),
                    callback_mode ? DELIVERY_MODE_CALLBACK : DELIVERY_MODE_EVENT_LOOP,
                    callback_mode ? (uintptr_t)test_callback : 0);
     CHECK(ret == 0, "Init 返回 0");

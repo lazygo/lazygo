@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"strconv"
 	"time"
 
@@ -29,7 +30,7 @@ func initServer(listenAddr, dataDir string, cb func(rid uint64, uri string, resp
 	}()
 
 	s := framework.Server()
-	router.Attach(s)
+	router.Attach(s).EnableCronJobs(server.WithCronOutput(os.Stdout))
 	config.ServerConfig.Addr = listenAddr
 	ctx := context.Background()
 	if err := s.StartCron(ctx); err != nil {

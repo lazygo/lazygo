@@ -49,6 +49,7 @@ type Server struct {
 
 var ServerConfig Server
 
+// Init 通过配置文件路径初始化全部配置项。
 func Init(filename string) error {
 
 	// load config file
@@ -57,6 +58,11 @@ func Init(filename string) error {
 		return fmt.Errorf("read config file fail: %w", err)
 	}
 
+	return InitConfig(data)
+}
+
+// InitConfig 通过配置内容初始化配置项
+func InitConfig(data []byte) (err error) {
 	var base *config.Config
 	for _, loader := range []config.Loader{config.Json, config.Toml} {
 		base, err = loader(data)
@@ -167,6 +173,5 @@ func Init(filename string) error {
 	if err != nil {
 		return fmt.Errorf("init server fail: %w", err)
 	}
-
 	return nil
 }
