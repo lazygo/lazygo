@@ -3,24 +3,13 @@ package server
 import (
 	stdContext "context"
 	"embed"
-	"encoding/json"
-	"errors"
 	"io/fs"
 	"net/http"
 	"path"
-	"strconv"
-	"strings"
 
 	"github.com/coder/websocket"
-	"github.com/lazygo/pkg/waiter"
+	"github.com/lazygo/pkg/ebridge"
 )
-
-var (
-	_ SendReceiveCloser = (*wsBridge)(nil)
-	_ SendReceiveCloser = (*callBridge)(nil)
-)
-
-var ErrChannelClosed = errors.New("channel closed")
 
 // WrapHandler wraps `http.Handler` into `HandlerFunc`.
 func WrapHandler(h http.Handler) HandlerFunc {
@@ -70,120 +59,10 @@ func AssetHandler(prefix string, assets embed.FS, root string) HandlerFunc {
 	return WrapHandler(http.StripPrefix(prefix, http.FileServer(http.FS(handler))))
 }
 
-func WebSocketWrapper(ctx stdContext.Context, conn *websocket.Conn) SendReceiveCloser {
-	return &wsBridge{ctx: ctx, conn: conn}
+func WebSocketWrapper(ctx stdContext.Context, conn *websocket.Conn) ebridge.SendReceiveCloser {
+	return ebridge.NewWsBridge(ctx, conn)
 }
 
-type wsBridge struct {
-	ctx  stdContext.Context
-	conn *websocket.Conn
-}
-
-func (b *wsBridge) Receive(ctx stdContext.Context) (*EventData, error) {
-	for {
-		_, msg, err := b.conn.Read(b.ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		if len(msg) == 4 && strings.ToLower(string(msg)) == "ping" {
-			b.conn.Write(b.ctx, websocket.MessageText, []byte("pong"))
-			continue
-		}
-
-		var req EventData
-		err = json.Unmarshal(msg, &req)
-		if err != nil {
-			continue
-		}
-		return &req, nil
-	}
-}
-
-func (b *wsBridge) Send(data *EventData) error {
-	msg, err := json.Marshal(data)
-	if err != nil {
-		return err
-	}
-	err = b.conn.Write(b.ctx, websocket.MessageText, msg)
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func (b *wsBridge) Close() error {
-	return b.conn.Close(websocket.StatusNormalClosure, "normal closure")
-}
-
-func CallWrapper(ctx stdContext.Context, callback func(*EventData)) CallBridge {
-	return &callBridge{
-		ctx:      ctx,
-		ch:       make(chan *EventData),
-		callback: callback,
-		waiter:   waiter.NewWaiter[*EventData](),
-	}
-}
-
-type CallBridge interface {
-	SendReceiveCloser
-	SendRequest(ctx stdContext.Context, req *EventData) error
-	Waiter(ctx stdContext.Context, rid string) (func() (*EventData, error), func())
-}
-
-type callBridge struct {
-	ctx      stdContext.Context
-	ch       chan *EventData
-	callback func(*EventData)
-	waiter   *waiter.Waiter[*EventData]
-}
-
-func (b *callBridge) SendRequest(ctx stdContext.Context, req *EventData) error {
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case b.ch <- req:
-		return nil
-	}
-}
-
-func (b *callBridge) Waiter(ctx stdContext.Context, rid string) (func() (*EventData, error), func()) {
-	if rid == "" || rid == "0" {
-		return func() (*EventData, error) { return nil, ErrEventRIDRequired }, func() {}
-	}
-	return b.waiter.Get(ctx, rid)
-}
-
-func (b *callBridge) Receive(ctx stdContext.Context) (*EventData, error) {
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case data, ok := <-b.ch:
-		if !ok {
-			return nil, ErrChannelClosed
-		}
-		return data, nil
-	}
-}
-
-func (b *callBridge) Send(req *EventData) error {
-	// 解析数据判断是给cb还是写入给pipe
-	if req.RID > 0 {
-		ok, err := b.waiter.Put(b.ctx, strconv.FormatUint(req.RID, 10), req)
-		if err != nil {
-			return err
-		}
-		if ok {
-			// 写入成功，直接返回
-			return nil
-		}
-	}
-	// rid = 0 或 put失败，则写入pipe
-	b.callback(req)
-	return nil
-}
-
-func (b *callBridge) Close() error {
-	close(b.ch)
-	return nil
+func CallWrapper(ctx stdContext.Context, callback func(*EventData)) ebridge.Bridge {
+	return ebridge.NewCallBridge(ctx, callback)
 }

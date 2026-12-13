@@ -7,10 +7,10 @@ require (
 	github.com/BurntSushi/toml v1.2.1
 	github.com/andybalholm/brotli v1.3.0
 	github.com/bradfitz/gomemcache v0.0.0-20260422231931-4d751bb6e37c
-	github.com/coder/websocket v1.8.15
+	github.com/coder/websocket v1.8.16
 	github.com/go-sql-driver/mysql v1.10.2
 	github.com/klauspost/compress v1.20.5
-	github.com/lazygo/pkg v0.0.0-20261213095158-9f7a2689c021
+	github.com/lazygo/pkg v0.0.0-20261213115314-3b5448faf077
 	github.com/mattn/go-sqlite3 v1.14.53
 	github.com/patrickmn/go-cache v2.1.0+incompatible
 	github.com/redis/go-redis/v9 v9.23.0

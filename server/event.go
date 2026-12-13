@@ -14,12 +14,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lazygo/pkg/ebridge"
 	"github.com/lazygo/pkg/waiter"
 )
 
 var (
 	ErrEventCIDNotExists = errors.New("cid not exists")  // ErrEventCIDNotExists 表示目标连接未注册或已经结束服务。
-	ErrEventRIDRequired  = errors.New("rid is required") // ErrEventRIDRequired 表示请求响应配对缺少非零RID。
 	ErrEventURIRequired  = errors.New("uri is required") // ErrEventURIRequired 表示事件请求缺少用于路由匹配的URI。
 )
 
@@ -35,21 +35,10 @@ func (em *eventManager) Get(method, subject string) *Event {
 		server:  em.server,
 		method:  method,
 		subject: subject,
-		src:     make(map[uint64]SendReceiveCloser),
+		src:     make(map[uint64]ebridge.SendReceiveCloser),
 		waiter:  waiter.NewWaiter[*EventData](),
 	})
 	return e.(*Event)
-}
-
-// SendReceiveCloser 抽象WebSocket、CallBridge等事件传输通道。
-// 实现负责具体的消息编码、传输和关闭，Event只处理连接管理、路由与响应配对。
-type SendReceiveCloser interface {
-	// Send 发送一个完整事件，用于响应回送、主动推送或宿主回调。
-	Send(data *EventData) error
-	// Receive 阻塞接收事件，并响应ctx取消。
-	Receive(ctx stdContext.Context) (*EventData, error)
-	// Close 关闭传输通道并释放底层资源。
-	Close() error
 }
 
 // Event 表示一个传输方法和主题对应的事件频道。
@@ -59,13 +48,13 @@ type Event struct {
 	server  *Server
 	method  string
 	subject string
-	src     map[uint64]SendReceiveCloser
+	src     map[uint64]ebridge.SendReceiveCloser
 	waiter  *waiter.Waiter[*EventData]
 }
 
 // Serve 将传输通道以cid注册到频道，并阻塞接收消息，直到连接失败或ctx取消。
 // 同一频道内cid必须唯一；退出时移除连接并关闭通道。
-func (e *Event) Serve(ctx stdContext.Context, cid uint64, src SendReceiveCloser) error {
+func (e *Event) Serve(ctx stdContext.Context, cid uint64, src ebridge.SendReceiveCloser) error {
 	e.mu.Lock()
 	if _, ok := e.src[cid]; ok {
 		e.mu.Unlock()
@@ -91,7 +80,7 @@ func (e *Event) Serve(ctx stdContext.Context, cid uint64, src SendReceiveCloser)
 // Broadcast 向频道内当前所有连接发送事件，多个发送错误通过errors.Join合并返回。
 // 调用期间新增或退出的连接不参与本次已确定的发送列表。
 func (e *Event) Broadcast(ctx stdContext.Context, data *EventData) error {
-	var list []SendReceiveCloser
+	var list []ebridge.SendReceiveCloser
 	e.mu.RLock()
 	for _, src := range e.src {
 		list = append(list, src)
@@ -118,7 +107,7 @@ func (e *Event) Request(ctx stdContext.Context, cid uint64, data *EventData) (fu
 		return nil, ErrEventCIDNotExists
 	}
 	if data.RID == 0 {
-		return nil, ErrEventRIDRequired
+		return nil, ebridge.ErrEventRIDRequired
 	}
 	wait, cancel := e.waiter.Get(ctx, strconv.FormatUint(data.RID, 10))
 	err := src.Send(data)
@@ -130,7 +119,7 @@ func (e *Event) Request(ctx stdContext.Context, cid uint64, data *EventData) (fu
 }
 
 // serve 持续接收事件，每条消息交给独立goroutine处理，避免业务执行阻塞接收循环。
-func (e *Event) serve(ctx stdContext.Context, src SendReceiveCloser) error {
+func (e *Event) serve(ctx stdContext.Context, src ebridge.SendReceiveCloser) error {
 	for {
 		select {
 		case <-ctx.Done():
@@ -150,7 +139,7 @@ func (e *Event) serve(ctx stdContext.Context, src SendReceiveCloser) error {
 
 // handle 优先尝试将带RID的消息配给已有waiter；没有等待项时作为新请求进入统一路由。
 // 已完成配对的消息会回送一个空事件作为确认，业务响应收集后作为单条完整事件发送。
-func (e *Event) handle(ctx stdContext.Context, src SendReceiveCloser, req *EventData) error {
+func (e *Event) handle(ctx stdContext.Context, src ebridge.SendReceiveCloser, req *EventData) error {
 	if req.RID > 0 {
 		ctxT, cancel := stdContext.WithTimeout(ctx, time.Second)
 		defer cancel()
