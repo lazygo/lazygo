@@ -28,14 +28,14 @@ extern "C" {
 // 生成导出台词的编译单元），故输入指针保留 const；输出缓冲区（resp 等）不带 const。
 #if defined(UNICODE) && UNICODE
 
-extern int Init(const wchar_t* listenAddr, int listenPort, const wchar_t* dataPath, const wchar_t* cfg, int mode, uintptr_t handle);
+extern int Init(const wchar_t* cfg, int mode, uintptr_t handle);
 extern int AsyncSend(uint64_t rid, const wchar_t* uri, const wchar_t* header, const wchar_t* body);
 extern int Request(uint64_t rid, const wchar_t* uri, const wchar_t* header, const wchar_t* body, wchar_t* resp, unsigned int szResp);
 extern uint64_t EventLoop(wchar_t* uri, unsigned int szURI, wchar_t* resp, unsigned int szResp);
 
 #else
 
-extern int Init(const char* listenAddr, int listenPort, const char* dataPath, const char* cfg, int mode, uintptr_t handle);
+extern int Init(const char* cfg, int mode, uintptr_t handle);
 extern int AsyncSend(uint64_t rid, const char* uri, const char* header, const char* body);
 extern int Request(uint64_t rid, const char* uri, const char* header, const char* body, char* resp, unsigned int szResp);
 extern uint64_t EventLoop(char* uri, unsigned int szURI, char* resp, unsigned int szResp);

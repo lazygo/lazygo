@@ -22,7 +22,7 @@ adapter = "console"
 level = 7
 
 [server]
-addr = "127.0.0.1:0"
+addr = "127.0.0.1:18098"
 debug = false
 
 [[redis]]

@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	request "github.com/lazygo/lazygo/examples/app/request/system"
 	"github.com/lazygo/lazygo/examples/config"
 	"github.com/lazygo/lazygo/examples/framework"
 	"github.com/lazygo/lazygo/server"
@@ -21,9 +22,9 @@ type SystemController struct {
 	Ctx framework.Context
 }
 
-// HTTPStart 使用配置中的监听地址独立启动HTTP服务，不影响Cron。
-func (ctl *SystemController) HTTPStart() (any, error) {
-	if err := framework.Server().StartHTTP(context.Background(), config.ServerConfig.Addr); err != nil {
+// HTTPStart 根据请求参数或默认配置独立启动HTTP服务，不影响Cron。
+func (ctl *SystemController) HTTPStart(req *request.HTTPStartRequest) (any, error) {
+	if err := framework.Server().StartHTTP(context.Background(), req.Addr); err != nil {
 		return nil, err
 	}
 	return ctl.HTTPStatus()
@@ -41,11 +42,16 @@ func (ctl *SystemController) HTTPStop() (any, error) {
 
 // HTTPStatus 返回HTTP服务当前的running状态和监听地址。
 func (ctl *SystemController) HTTPStatus() (any, error) {
-	running := framework.Server().HTTPRunning()
+	app := framework.Server()
+	running := app.HTTPRunning()
+	address := app.Http.Addr
+	if address == "" {
+		address = config.ServerConfig.Addr
+	}
 	return map[string]any{
 		"running": running,
 		"status":  statusText(running),
-		"addr":    config.ServerConfig.Addr,
+		"addr":    address,
 	}, nil
 }
 

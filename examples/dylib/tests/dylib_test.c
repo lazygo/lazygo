@@ -111,7 +111,7 @@ int main(int argc, char** argv) {
 #endif
     );
 
-    int ret = Init(LIT("127.0.0.1"), TEST_PORT, NULL, LIT("config.toml"),
+    int ret = Init(LIT("config.toml"),
                    callback_mode ? DELIVERY_MODE_CALLBACK : DELIVERY_MODE_EVENT_LOOP,
                    callback_mode ? (uintptr_t)test_callback : 0);
     CHECK(ret == 0, "Init 返回 0");
@@ -149,7 +149,8 @@ int main(int argc, char** argv) {
     CHECK(req_ret == 0 && tstr_contains(result, LIT("\"status\":\"stopped\"")) != NULL,
           "Init 后 HTTP 默认停止");
     memset(result, 0, sizeof(result));
-    req_ret = Request(44, LIT("/event/http_start"), LIT(""), LIT(""), result, 511);
+    req_ret = Request(44, LIT("/event/http_start"), LIT("Content-Type=application%2Fjson"),
+                      LIT("{\"addr\":\"127.0.0.1:18099\"}"), result, 511);
     CHECK(req_ret == 0 && tstr_contains(result, LIT("\"status\":\"running\"")) != NULL,
           "Request http.start 启动 HTTP");
 

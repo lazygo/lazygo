@@ -1,14 +1,12 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"log"
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"runtime"
 	"unsafe"
 
@@ -54,7 +52,7 @@ const (
 var cBridge ebridge.Bridge
 
 //export Init
-func Init(listenAddr *C.TCHAR, listenPort C.int, dataPath *C.TCHAR, cfg *C.TCHAR, mode C.uint, handle C.uintptr_t) C.int {
+func Init(cfg *C.TCHAR, mode C.uint, handle C.uintptr_t) C.int {
 	cfgStr := ebridge.TCharGoString(unsafe.Pointer(cfg))
 	if goutils.IsValidPath(cfgStr) {
 		if err := config.Init(cfgStr); err != nil {
@@ -67,14 +65,12 @@ func Init(listenAddr *C.TCHAR, listenPort C.int, dataPath *C.TCHAR, cfg *C.TCHAR
 			return -1
 		}
 	}
-	serverAddr := fmt.Sprintf("%s:%d", cmp.Or(ebridge.TCharGoString(unsafe.Pointer(listenAddr)), "127.0.0.1"), cmp.Or(int(listenPort), 8080))
-	dataDir := cmp.Or(ebridge.TCharGoString(unsafe.Pointer(dataPath)), filepath.Join(os.TempDir(), "lazygo-dylib-data"))
 
 	cb := func(rid uint64, uri string, body []byte) {
 		ebridge.CallHandle(uint(mode), uintptr(handle), rid, uri, body)
 	}
 
-	err := initServer(serverAddr, dataDir, cb)
+	err := initServer(cb)
 	if err != nil {
 		ebridge.CallHandle(uint(mode), uintptr(handle), ErrorRID, "error", []byte(err.Error()))
 		return -1
@@ -162,7 +158,7 @@ func EventLoop(uri *C.TCHAR, szURI C.uint, resp *C.TCHAR, szResp C.uint) C.uint6
 }
 
 // initServer 组装业务Server、Cron和宿主事件桥，业务注册与exe统一使用router.Attach。
-func initServer(listenAddr, dataDir string, cb func(rid uint64, uri string, respBody []byte)) (err error) {
+func initServer(cb func(rid uint64, uri string, respBody []byte)) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("panic[initServer]: %v", r)
@@ -172,7 +168,7 @@ func initServer(listenAddr, dataDir string, cb func(rid uint64, uri string, resp
 
 	s := framework.Server()
 	router.Attach(s).EnableCronJobs(server.WithCronOutput(os.Stdout))
-	config.ServerConfig.Addr = listenAddr
+
 	ctx := context.Background()
 	if err := s.StartCron(ctx); err != nil {
 		return fmt.Errorf("start cron: %w", err)
@@ -190,6 +186,5 @@ func initServer(listenAddr, dataDir string, cb func(rid uint64, uri string, resp
 		}
 	}()
 
-	_ = dataDir // 示例暂无持久化需求，保留参数以与通用 Init 签名一致
 	return nil
 }
