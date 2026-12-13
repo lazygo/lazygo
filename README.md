@@ -1288,7 +1288,7 @@ lazygo 搭建的服务可编译为 C 共享库（`-buildmode=c-shared`），供 
 
 dylib 初始化只启动 Cron，不启动 HTTP。宿主通过 `Request` 传入路由中声明的完整 URI `/event/http_start`、`/event/http_status`、`/event/http_stop`，由 SystemController 统一处理。响应中的 `status` 字段为 `running/stopped`。HTTP 启动和停止均不影响 Cron 运行。
 
-业务与结构代码已分离：dylib 与 exe 统一通过 `router.Attach` 注册路由和中间件，业务逻辑放在对应 Controller 中。初始化通过 `Init` 新增的 `cfg` 参数传入配置文件路径或配置内容，并复用服务端的 `config.Init` / `config.InitConfig`。`runtime.go` 负责 Cron 与宿主事件桥，`main.go`、`bridge.go` 负责 C ABI 导出、回调和字符转换，无需在业务代码中处理 C 类型。
+业务与结构代码已分离：dylib 与 exe 统一通过 `router.Attach` 注册路由和中间件，业务逻辑放在对应 Controller 中。初始化通过 `Init` 新增的 `cfg` 参数传入配置文件路径或配置内容，并复用服务端的 `config.Init` / `config.InitConfig`。`main.go` 负责 C ABI 导出、Cron 与宿主事件桥，`lazygo/pkg/ebridge` 负责回调、字符转换、C内存释放和轮询队列，无需在业务代码中处理 C 类型。
 
 ### 宿主 API（hostbridge.h）
 
@@ -1303,10 +1303,7 @@ dylib 初始化只启动 Cron，不启动 HTTP。宿主通过 `Request` 传入�
 
 ```text
 examples/dylib/
-├── runtime.go       // Cron 启动、事件桥和宿主请求运行时
 ├── main.go          // //export 宿主 API 入口（Init/AsyncSend/Request/EventLoop）
-├── bridge.go        // callHandle 投递分发 + TCHAR↔Go string 转换
-├── main.h/main.c    // 内部 C 头与助手（TCHAR 宏、InvokeCallback/InvokeSend、CopyString）
 ├── hostbridge.h     // 对外公共头（自包含，宿主侧只需它）
 ├── testdata/config.toml // C 测试使用的独立控制台日志配置
 └── tests/dylib_test.c  // C 接口测试（EventLoop/CALLBACK 双模式、HTTP 全链路回环）
