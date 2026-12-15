@@ -34,3 +34,6 @@ fVkGXdbN82NylcTMIQIDAQAB
 `
 
 var JwtDec, _ = jwt.NewJwtDecoder([]byte(PubKey))
+
+// CallSubject 是动态库示例中宿主调用事件的统一主题。
+const CallSubject = "lazygo-dylib-example"

@@ -10,10 +10,10 @@ import (
 	"runtime"
 	"unsafe"
 
-	"github.com/lazygo/lazygo/examples/app/controller"
 	"github.com/lazygo/lazygo/examples/config"
 	"github.com/lazygo/lazygo/examples/framework"
 	"github.com/lazygo/lazygo/examples/router"
+	"github.com/lazygo/lazygo/examples/utils"
 	"github.com/lazygo/lazygo/server"
 	"github.com/lazygo/pkg/ebridge"
 	"github.com/lazygo/pkg/goutils"
@@ -179,7 +179,7 @@ func initServer(cb func(rid uint64, uri string, respBody []byte)) (err error) {
 	cBridge = server.CallWrapper(ctx, func(e *server.EventData) {
 		cb(e.RID, e.URI, e.Body)
 	})
-	event := s.Event(server.MethodCall, controller.CallSubject)
+	event := s.Event(server.MethodCall, utils.CallSubject)
 	go func() {
 		if serveErr := event.Serve(ctx, 0, cBridge); serveErr != nil {
 			log.Printf("[msg: event serve stopped] [err: %v]", serveErr)

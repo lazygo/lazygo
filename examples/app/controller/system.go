@@ -9,11 +9,9 @@ import (
 	request "github.com/lazygo/lazygo/examples/app/request/system"
 	"github.com/lazygo/lazygo/examples/config"
 	"github.com/lazygo/lazygo/examples/framework"
+	"github.com/lazygo/lazygo/examples/utils"
 	"github.com/lazygo/lazygo/server"
 )
-
-// CallSubject 是动态库示例中宿主调用事件的统一主题。
-const CallSubject = "lazygo-dylib-example"
 
 var ridCounter atomic.Uint64
 
@@ -66,7 +64,7 @@ func (ctl *SystemController) Echo() (any, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctl.Ctx, time.Minute)
 	defer cancel()
-	wait, err := ctl.Ctx.Event(server.MethodCall, CallSubject).Request(ctx, 0, data)
+	wait, err := ctl.Ctx.Event(server.MethodCall, utils.CallSubject).Request(ctx, 0, data)
 	if err != nil {
 		return nil, err
 	}
