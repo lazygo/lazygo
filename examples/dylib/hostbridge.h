@@ -28,6 +28,8 @@ extern "C" {
 // 生成导出台词的编译单元），故输入指针保留 const；输出缓冲区（resp 等）不带 const。
 #if defined(UNICODE) && UNICODE
 
+// Init 仅加载配置并启动事件桥与后台任务（Cron）；HTTP 服务默认停止，需由宿主显式调用
+// Request(rid, "/event/http/start", "Content-Type=application/json", "{\"addr\":\"...\"}", ...)
 extern int Init(const wchar_t* cfg, int mode, uintptr_t handle);
 extern int AsyncSend(uint64_t rid, const wchar_t* uri, const wchar_t* header, const wchar_t* body);
 extern int Request(uint64_t rid, const wchar_t* uri, const wchar_t* header, const wchar_t* body, wchar_t* resp, unsigned int szResp);
