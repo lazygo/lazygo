@@ -145,11 +145,11 @@ int main(int argc, char** argv) {
 
     // 初始化只启动 Cron；HTTP 由宿主通过 Request 控制。
     memset(result, 0, sizeof(result));
-    req_ret = Request(43, LIT("/event/http_status"), LIT(""), LIT(""), result, 511);
+    req_ret = Request(43, LIT("/event/http/status"), LIT(""), LIT(""), result, 511);
     CHECK(req_ret == 0 && tstr_contains(result, LIT("\"status\":\"stopped\"")) != NULL,
           "Init 后 HTTP 默认停止");
     memset(result, 0, sizeof(result));
-    req_ret = Request(44, LIT("/event/http_start"), LIT("Content-Type=application%2Fjson"),
+    req_ret = Request(44, LIT("/event/http/start"), LIT("Content-Type=application%2Fjson"),
                       LIT("{\"addr\":\"127.0.0.1:18099\"}"), result, 511);
     CHECK(req_ret == 0 && tstr_contains(result, LIT("\"status\":\"running\"")) != NULL,
           "Request http.start 启动 HTTP");
@@ -158,11 +158,11 @@ int main(int argc, char** argv) {
     test_http_roundtrip();
 
     memset(result, 0, sizeof(result));
-    req_ret = Request(45, LIT("/event/http_stop"), LIT(""), LIT(""), result, 511);
+    req_ret = Request(45, LIT("/event/http/stop"), LIT(""), LIT(""), result, 511);
     CHECK(req_ret == 0 && tstr_contains(result, LIT("\"status\":\"stopped\"")) != NULL,
           "Request http.stop 停止 HTTP");
     memset(result, 0, sizeof(result));
-    req_ret = Request(46, LIT("/event/http_status"), LIT(""), LIT(""), result, 511);
+    req_ret = Request(46, LIT("/event/http/status"), LIT(""), LIT(""), result, 511);
     CHECK(req_ret == 0 && tstr_contains(result, LIT("\"status\":\"stopped\"")) != NULL,
           "停止后 HTTP 状态查询");
 

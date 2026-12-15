@@ -149,7 +149,7 @@ func main() {
 			return err
 		}
 
-		content := strings.Replace(string(data), "github.com/lazygo/lazygo/examples", packageName, -1)
+		content := strings.ReplaceAll(string(data), "github.com/lazygo/lazygo/examples", packageName)
 
 		err = os.WriteFile(projectPath, []byte(content), os.ModePerm)
 		if err != nil {

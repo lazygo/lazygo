@@ -405,7 +405,7 @@ ctx.Event(server.MethodWebSocket, "market").Broadcast(ctx, &server.EventData{
 
 `Call` 方法同理，但连接来自进程内调用桥 `server.CallWrapper(ctx, callback)`，适合同进程模块间复用路由体系做 RPC。典型应用形态：交易/行情桥接服务接受客户端 WebSocket 订阅，业务请求走 `app.WebSocket(uri, controller)` 复用同一套控制器，服务端通过 `Broadcast` 向频道内的所有连接推送数据。
 
-examples 中的 `EventRouter` 同时维护 WebSocket 和 Call 路由，统一使用 `/event` 前缀。系统控制也复用 Call 入口：`/event/http_start`、`/event/http_stop`、`/event/http_status` 分别用于启动、停止和查询 HTTP 服务；它们调用 `SystemController`，独立操作 HTTP 而不影响 Cron。
+examples 中的 `EventRouter` 同时维护 WebSocket 和 Call 路由，统一使用 `/event` 前缀。系统控制也复用 Call 入口：`/event/http/start`、`/event/http/stop`、`/event/http/status` 分别用于启动、停止和查询 HTTP 服务；它们调用 `SystemController`，独立操作 HTTP 而不影响 Cron。
 
 ## 定时任务（Cron）
 
@@ -1286,7 +1286,7 @@ lazygo 搭建的服务可编译为 C 共享库（`-buildmode=c-shared`），供 
 
 示例还通过 `Group.Cron` 注册了 `cron/test` 定时任务：动态库初始化时先执行一次，之后每分钟执行一次，结果输出到 stdout。该任务使用默认的进程内限流器和执行锁，不依赖 Redis 或外部 Locker。
 
-dylib 初始化只启动 Cron，不启动 HTTP。宿主通过 `Request` 传入路由中声明的完整 URI `/event/http_start`、`/event/http_status`、`/event/http_stop`，由 SystemController 统一处理。`http_start` 可使用 JSON Body `{"addr":"host:port"}` 指定监听地址；不传时使用 `server.addr` 配置，配置也为空则返回错误。响应中的 `status` 字段为 `running/stopped`。HTTP 启动和停止均不影响 Cron 运行。
+dylib 初始化只启动 Cron，不启动 HTTP。宿主通过 `Request` 传入路由中声明的完整 URI `/event/http/start`、`/event/http/status`、`/event/http/stop`，由 SystemController 统一处理。`http/start` 可使用 JSON Body `{"addr":"host:port"}` 指定监听地址；不传时使用 `server.addr` 配置，配置也为空则返回错误。响应中的 `status` 字段为 `running/stopped`。HTTP 启动和停止均不影响 Cron 运行。
 
 业务与结构代码已分离：dylib 与 exe 统一通过 `router.Attach` 注册路由和中间件，业务逻辑放在对应 Controller 中。初始化通过 `Init` 新增的 `cfg` 参数传入配置文件路径或配置内容，并复用服务端的 `config.Init` / `config.InitConfig`。`main.go` 负责 C ABI 导出、Cron 与宿主事件桥，`lazygo/pkg/ebridge` 负责回调、字符转换、C内存释放和轮询队列，无需在业务代码中处理 C 类型。
 
