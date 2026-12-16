@@ -4,19 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"math/rand/v2"
 	"runtime/debug"
 	"sync"
 	"time"
 
 	robfig "github.com/robfig/cron/v3"
-)
-
-var (
-	LogDebug = func(format string, v ...any) { log.Output(2, fmt.Sprintf(format, v...)) }
-	LogInfo  = func(format string, v ...any) { log.Output(2, fmt.Sprintf(format, v...)) }
-	LogError = func(format string, v ...any) { log.Output(2, fmt.Sprintf(format, v...)) }
 )
 
 var (
@@ -29,6 +23,7 @@ type RunnerOption func(*Runner)
 // Runner 注册并调度任务，负责任务重入控制、失败重试、分布式协调和生命周期管理。
 // Runner为一次性实例，任务必须在Start前注册，停止后不能重新启动。
 type Runner struct {
+	logger  *slog.Logger
 	locker  Locker
 	limiter TriggerLimiter
 
@@ -45,6 +40,7 @@ type Runner struct {
 // 默认使用进程内限流器和执行锁，options可注入共享存储实现。
 func NewRunner(options ...RunnerOption) *Runner {
 	r := &Runner{
+		logger:  slog.Default().With("component", "cron"),
 		locker:  newLocalLocker(),
 		limiter: newLocalLimiter(),
 		names:   make(map[string]struct{}),
@@ -171,7 +167,7 @@ func (r *Runner) schedule(ctx context.Context, state *scheduledJob) {
 	}
 	for {
 		if next.IsZero() {
-			LogError("[msg: cron job has no future activation] [job: %s]", state.job.Name)
+			r.logger.ErrorContext(ctx, "cron job has no future activation", "job", state.job.Name)
 			return
 		}
 		timer := time.NewTimer(time.Until(next))
@@ -198,7 +194,7 @@ func (r *Runner) launch(ctx context.Context, state *scheduledJob, period time.Du
 		allowed, err := r.limiter.Allow(ctx, job.Name, period)
 		if err != nil {
 			if ctx.Err() == nil {
-				LogError("[msg: cron job limit error] [job: %s] [err: %v]", job.Name, err)
+				r.logger.ErrorContext(ctx, "cron job limit failed", "job", job.Name, "err", err)
 			}
 			return
 		}
@@ -211,7 +207,7 @@ func (r *Runner) launch(ctx context.Context, state *scheduledJob, period time.Du
 			select {
 			case state.sem <- struct{}{}:
 			default:
-				LogInfo("[msg: cron job overlap skipped] [job: %s]", job.Name)
+				r.logger.InfoContext(ctx, "cron job overlap skipped", "job", job.Name)
 				return
 			}
 		} else {
@@ -241,16 +237,16 @@ func (r *Runner) execute(ctx context.Context, job Job) {
 		}
 		release, acquired, err := r.locker.TryLock("cron:job:"+job.Name, job.LockTTL)
 		if err != nil {
-			LogError("[msg: cron job lock error] [job: %s] [err: %v]", job.Name, err)
+			r.logger.ErrorContext(ctx, "cron job lock failed", "job", job.Name, "err", err)
 			return
 		}
 		if !acquired {
-			LogInfo("[msg: cron job lock skipped] [job: %s]", job.Name)
+			r.logger.InfoContext(ctx, "cron job lock skipped", "job", job.Name)
 			return
 		}
 		defer func() {
 			if err := release.Release(); err != nil {
-				LogError("[msg: cron job unlock error] [job: %s] [err: %v]", job.Name, err)
+				r.logger.ErrorContext(ctx, "cron job unlock failed", "job", job.Name, "err", err)
 			}
 		}()
 	}
@@ -268,13 +264,22 @@ func (r *Runner) execute(ctx context.Context, job Job) {
 		err := invoke(attemptCtx, job.Run)
 		cancel()
 		if err == nil {
-			LogInfo("[msg: cron job finished] [job: %s] [attempt: %d] [cost: %s]", job.Name, attempt, time.Since(started))
+			r.logger.InfoContext(ctx, "cron job finished",
+				"job", job.Name,
+				"attempt", attempt,
+				"cost", time.Since(started),
+			)
 			return
 		}
 		if ctx.Err() != nil {
 			return
 		}
-		LogError("[msg: cron job failed] [job: %s] [attempt: %d] [cost: %s] [err: %v]", job.Name, attempt, time.Since(started), err)
+		r.logger.ErrorContext(ctx, "cron job failed",
+			"job", job.Name,
+			"attempt", attempt,
+			"cost", time.Since(started),
+			"err", err,
+		)
 		if attempt < job.Retry.MaxAttempts && !sleep(ctx, retryDelay(job.Retry, attempt)) {
 			return
 		}

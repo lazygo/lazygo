@@ -11,11 +11,6 @@ import (
 	testify "github.com/stretchr/testify/assert"
 )
 
-type discardLogger struct{}
-
-func (discardLogger) Info(string, ...any)  {}
-func (discardLogger) Error(string, ...any) {}
-
 type testReleaser struct {
 	calls *atomic.Int32
 }
