@@ -29,11 +29,11 @@ func (ctl *UserController) Regist(req *request.RegisterRequest) (any, error) {
 
 	ok, err := ctl.verifyCaptcha("register", req.Username, req.Captcha)
 	if err != nil {
-		ctl.Ctx.Logger().Error("[msg: register verfiy captcha fail] [error: db error] [err: %v]", err)
+		ctl.Ctx.Logger().ErrorContext(ctl.Ctx, "verify register captcha failed", "err", err)
 		return nil, errors.ErrDBError
 	}
 	if !ok {
-		ctl.Ctx.Logger().Warn("DEBUG: register verfiy captcha fail, %s, %s", req.Username, req.Captcha)
+		ctl.Ctx.Logger().WarnContext(ctl.Ctx, "register captcha mismatch", "username", req.Username)
 		return nil, errors.ErrVerifyCaptchaFail
 	}
 
@@ -51,7 +51,7 @@ func (ctl *UserController) Regist(req *request.RegisterRequest) (any, error) {
 	}
 	ok, err = mdlUser.Exists(user)
 	if err != nil {
-		ctl.Ctx.Logger().Error("[msg: fetch user fail] [error: db error] [cond: %v] [err: %v]", user, err)
+		ctl.Ctx.Logger().ErrorContext(ctl.Ctx, "fetch user failed", "condition", user, "err", err)
 		return nil, errors.ErrDBError
 	}
 	if ok {
@@ -61,7 +61,7 @@ func (ctl *UserController) Regist(req *request.RegisterRequest) (any, error) {
 	// save user
 	passwordHash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
-		ctl.Ctx.Logger().Error("[msg: params error] [err: %v]", err)
+		ctl.Ctx.Logger().ErrorContext(ctl.Ctx, "hash password failed", "err", err)
 		return nil, errors.ErrInvalidParams
 	}
 	user["password"] = passwordHash
@@ -71,19 +71,19 @@ func (ctl *UserController) Regist(req *request.RegisterRequest) (any, error) {
 	}
 	uid, err := mdlUser.Create(user, trans)
 	if err != nil {
-		ctl.Ctx.Logger().Error("[msg: create user fail] [error: db error] [err: %v]", err)
+		ctl.Ctx.Logger().ErrorContext(ctl.Ctx, "create user failed", "err", err)
 		return nil, errors.ErrDBError
 	}
 
 	// sign token
 	code, err := cacheModel.NewAuthUserCache(ctl.Ctx).Set(dbModel.AppidMain, uint64(uid))
 	if err != nil {
-		ctl.Ctx.Logger().Error("[msg: create token fail] [err: %v]", err)
+		ctl.Ctx.Logger().ErrorContext(ctl.Ctx, "create auth token failed", "err", err)
 		return nil, errors.ErrUserTokenError
 	}
 	token, err := JwtToken("m", uint64(uid), code)
 	if err != nil {
-		ctl.Ctx.Logger().Warn("[msg: sign jwt token fail] [err: %v]", err)
+		ctl.Ctx.Logger().WarnContext(ctl.Ctx, "sign JWT failed", "err", err)
 		return nil, errors.ErrUserTokenError
 	}
 
@@ -104,11 +104,11 @@ func (ctl *UserController) Forget(req *request.ForgetRequest) (any, error) {
 
 	ok, err := ctl.verifyCaptcha("forget", req.Username, req.Captcha)
 	if err != nil {
-		ctl.Ctx.Logger().Error("[msg: register verfiy captcha fail] [error: db error] [err: %v]", err)
+		ctl.Ctx.Logger().ErrorContext(ctl.Ctx, "verify password reset captcha failed", "err", err)
 		return nil, errors.ErrDBError
 	}
 	if !ok {
-		ctl.Ctx.Logger().Warn("DEBUG: register verfiy captcha fail, %s, %s", req.Username, req.Captcha)
+		ctl.Ctx.Logger().WarnContext(ctl.Ctx, "password reset captcha mismatch", "username", req.Username)
 		return nil, errors.ErrVerifyCaptchaFail
 	}
 
@@ -126,7 +126,7 @@ func (ctl *UserController) Forget(req *request.ForgetRequest) (any, error) {
 	}
 	user, n, err := mdlUser.First(cond, "uid")
 	if err != nil {
-		ctl.Ctx.Logger().Error("[msg: fetch user fail] [error: db error] [cond: %v] [err: %v]", user, err)
+		ctl.Ctx.Logger().ErrorContext(ctl.Ctx, "fetch user failed", "condition", user, "err", err)
 		return nil, errors.ErrDBError
 	}
 	if n == 0 {
@@ -136,25 +136,25 @@ func (ctl *UserController) Forget(req *request.ForgetRequest) (any, error) {
 	// save user
 	passwordHash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
-		ctl.Ctx.Logger().Error("[msg: params error] [err: %v]", err)
+		ctl.Ctx.Logger().ErrorContext(ctl.Ctx, "hash password failed", "err", err)
 		return nil, errors.ErrInvalidParams
 	}
 
 	_, err = mdlUser.UpdateByUid(user.UID, map[string]any{"password": passwordHash})
 	if err != nil {
-		ctl.Ctx.Logger().Error("[msg: forget and reset password fail] [error: db error] [err: %v]", err)
+		ctl.Ctx.Logger().ErrorContext(ctl.Ctx, "reset password failed", "err", err)
 		return nil, errors.ErrDBError
 	}
 
 	// sign token
 	code, err := cacheModel.NewAuthUserCache(ctl.Ctx).Set(dbModel.AppidMain, user.UID)
 	if err != nil {
-		ctl.Ctx.Logger().Error("[msg: create token fail] [err: %v]", err)
+		ctl.Ctx.Logger().ErrorContext(ctl.Ctx, "create auth token failed", "err", err)
 		return nil, errors.ErrUserTokenError
 	}
 	token, err := JwtToken("m", user.UID, code)
 	if err != nil {
-		ctl.Ctx.Logger().Warn("[msg: sign jwt token fail] [err: %v]", err)
+		ctl.Ctx.Logger().WarnContext(ctl.Ctx, "sign JWT failed", "err", err)
 		return nil, errors.ErrUserTokenError
 	}
 
@@ -173,7 +173,7 @@ func (ctl *UserController) Login(req *request.LoginRequest) (any, error) {
 	}
 	token, err := JwtToken("m", user.UID, code)
 	if err != nil {
-		ctl.Ctx.Logger().Warn("[msg: sign jwt token fail] [err: %v]", err)
+		ctl.Ctx.Logger().WarnContext(ctl.Ctx, "sign JWT failed", "err", err)
 		return nil, errors.ErrUserTokenError
 	}
 
@@ -205,7 +205,7 @@ func (ctl *UserController) login(req *request.LoginRequest) (*dbModel.UserData, 
 	}
 	user, n, err := mdlUser.First(cond, "uid", "appid", "password")
 	if err != nil {
-		ctl.Ctx.Logger().Error("[msg: fetch user fail] [error: db error] [cond: %v] [err: %v]", cond, err)
+		ctl.Ctx.Logger().ErrorContext(ctl.Ctx, "fetch user failed", "condition", cond, "err", err)
 		return nil, "", errors.ErrDBError
 	}
 	if n == 0 {
@@ -221,7 +221,7 @@ func (ctl *UserController) login(req *request.LoginRequest) (*dbModel.UserData, 
 	// sign token
 	code, err := cacheModel.NewAuthUserCache(ctl.Ctx).Set(user.Appid, user.UID)
 	if err != nil {
-		ctl.Ctx.Logger().Error("[msg: create token fail] [err: %v]", err)
+		ctl.Ctx.Logger().ErrorContext(ctl.Ctx, "create auth token failed", "err", err)
 		return nil, "", errors.ErrUserTokenError
 	}
 	return &user, code, nil
@@ -230,7 +230,7 @@ func (ctl *UserController) login(req *request.LoginRequest) (*dbModel.UserData, 
 func (ctl *UserController) Logout(req *request.LogoutRequest) (any, error) {
 	err := cacheModel.NewAuthUserCache(ctl.Ctx).Forget(req.Authorization)
 	if err != nil {
-		ctl.Ctx.Logger().Warn("[msg: delete token fail] [err: %v]", err)
+		ctl.Ctx.Logger().WarnContext(ctl.Ctx, "delete auth token failed", "err", err)
 	}
 
 	resp := &request.LogoutResponse{}
@@ -248,7 +248,7 @@ func (ctl *UserController) Profile(req *request.ProfileRequest) (any, error) {
 	mdl := dbModel.NewUserModel(ctl.Ctx)
 	user, _, err := mdl.FetchByUid(req.UID)
 	if err != nil {
-		ctl.Ctx.Logger().Warn("[msg: get user:%d failed] [err: %v]", req.UID, err)
+		ctl.Ctx.Logger().WarnContext(ctl.Ctx, "get user failed", "uid", req.UID, "err", err)
 		return nil, errors.ErrDBError
 	}
 
@@ -265,11 +265,11 @@ func (ctl *UserController) BindMobile(req *request.BindMobileRequest) (any, erro
 
 	ok, err := ctl.verifyCaptcha("bind", req.Mobile, req.Captcha)
 	if err != nil {
-		ctl.Ctx.Logger().Error("[msg: bind mobile verfiy captcha fail] [error: db error] [err: %v]", err)
+		ctl.Ctx.Logger().ErrorContext(ctl.Ctx, "verify mobile binding captcha failed", "err", err)
 		return nil, errors.ErrDBError
 	}
 	if !ok {
-		ctl.Ctx.Logger().Warn("DEBUG: bind mobile verfiy captcha fail, %s, %s", req.Mobile, req.Captcha)
+		ctl.Ctx.Logger().WarnContext(ctl.Ctx, "mobile binding captcha mismatch", "mobile", req.Mobile)
 		return nil, errors.ErrVerifyCaptchaFail
 	}
 
@@ -280,7 +280,7 @@ func (ctl *UserController) BindMobile(req *request.BindMobileRequest) (any, erro
 	}
 	user, n, err := mdlUser.First(cond)
 	if err != nil {
-		ctl.Ctx.Logger().Error("[msg: get user fail] [error: db error] [err: %v]", err)
+		ctl.Ctx.Logger().ErrorContext(ctl.Ctx, "get user failed", "err", err)
 		return nil, errors.ErrDBError
 	}
 	if n > 0 && user.UID != req.UID {
@@ -292,7 +292,7 @@ func (ctl *UserController) BindMobile(req *request.BindMobileRequest) (any, erro
 	}
 	_, err = mdlUser.UpdateByUid(req.UID, data)
 	if err != nil {
-		ctl.Ctx.Logger().Error("[msg: bind mobile fail] [error: db error] [err: %v]", err)
+		ctl.Ctx.Logger().ErrorContext(ctl.Ctx, "bind mobile failed", "err", err)
 		return nil, errors.ErrDBError
 	}
 
@@ -320,7 +320,7 @@ func (ctl *UserController) SendCaptcha(req *request.CaptchaRequest) (any, error)
 	case goutils.TypeMobile:
 		res, err := sms.SmsTo(req.Username, cacheModel.SmsTpl[req.Opname], []string{code, "30"})
 		if err != nil {
-			ctl.Ctx.Logger().Error("[msg: send sms fail] [resp: %s] [err: %v]", res, err)
+			ctl.Ctx.Logger().ErrorContext(ctl.Ctx, "send SMS failed", "response", res, "err", err)
 			return nil, errors.ErrSendSmsFail(err.Error())
 		}
 		auditInfo["res"] = res
@@ -328,7 +328,7 @@ func (ctl *UserController) SendCaptcha(req *request.CaptchaRequest) (any, error)
 	case goutils.TypeEmail:
 		err := mailTemplates.SendRegisterCode(req.Username, code, req.Opname)
 		if err != nil {
-			ctl.Ctx.Logger().Error("[msg: send email fail] [err: %v]", err)
+			ctl.Ctx.Logger().ErrorContext(ctl.Ctx, "send email failed", "err", err)
 			return nil, errors.ErrSendEmailFail(err.Error())
 		}
 
@@ -348,7 +348,6 @@ func (ctl *UserController) verifyCaptcha(opname string, username string, code st
 	if err != nil {
 		return false, err
 	}
-	ctl.Ctx.Logger().Debug("[msg: verify code] [code: %s] [verify: %s]", code, verifyCode)
 	return code == verifyCode, nil
 }
 

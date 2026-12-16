@@ -31,7 +31,11 @@ func maskHeaders(h http.Header) http.Header {
 }
 
 func AppHTTPErrorHandler(err error, ctx Context) {
-	ctx.Logger().Notice("[http return error] [url: %s] [headers: %+v] [err: %+v]", ctx.Request().RequestURI, maskHeaders(ctx.Request().Header), err)
+	ctx.Logger().WarnContext(ctx, "http return error",
+		"url", ctx.Request().RequestURI,
+		"headers", maskHeaders(ctx.Request().Header),
+		"err", err,
+	)
 	if ctx.ResponseWriter().Committed {
 		return
 	}
@@ -77,7 +81,7 @@ func AppHTTPErrorHandler(err error, ctx Context) {
 		err = ctx.JSON(200, resp)
 	}
 	if err != nil {
-		ctx.Logger().Error("%v", err)
+		ctx.Logger().ErrorContext(ctx, "write error response failed", "err", err)
 	}
 
 }

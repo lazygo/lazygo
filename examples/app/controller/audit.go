@@ -23,7 +23,7 @@ func (ctl *AuditController) List(req *request.ListRequest) (*request.ListRespons
 	}
 	data, _, err := mdlAudit.Paginator(cond, &req.PaginatorRequest, nil)
 	if err != nil {
-		ctl.Ctx.Logger().Warn("[msg: list dev failed] [err: %v]", err)
+		ctl.Ctx.Logger().WarnContext(ctl.Ctx, "list audit logs failed", "err", err)
 		return nil, err
 	}
 
@@ -31,7 +31,7 @@ func (ctl *AuditController) List(req *request.ListRequest) (*request.ListRespons
 		var contentMap map[string]any
 		err = json.Unmarshal([]byte(item.Content), &contentMap)
 		if err != nil {
-			ctl.Ctx.Logger().Warn("[msg: unmarshal audit log content failed] [content: %v] [err: %v]", item.Content, err)
+			ctl.Ctx.Logger().WarnContext(ctl.Ctx, "unmarshal audit log content failed", "content", item.Content, "err", err)
 			continue
 		}
 		for k, v := range contentMap {
@@ -42,12 +42,12 @@ func (ctl *AuditController) List(req *request.ListRequest) (*request.ListRespons
 				contentMap[k] = goutils.Mask(fmt.Sprintf("%v", v), 3, 3)
 			}
 		}
-		contentJson, err := json.Marshal(contentMap)
+		contentJSON, err := json.Marshal(contentMap)
 		if err != nil {
-			ctl.Ctx.Logger().Warn("[msg: marshal audit log content failed] [err: %v]", err)
+			ctl.Ctx.Logger().WarnContext(ctl.Ctx, "marshal audit log content failed", "err", err)
 			continue
 		}
-		data.List[index].Content = string(contentJson)
+		data.List[index].Content = string(contentJSON)
 	}
 
 	resp := &request.ListResponse{PaginatorResponse: *data}

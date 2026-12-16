@@ -11,6 +11,7 @@ import (
 
 	"github.com/lazygo/lazygo/examples/framework"
 	"github.com/lazygo/lazygo/server"
+	"github.com/lazygo/pkg/logger"
 	"github.com/lazygo/pkg/monitor"
 	"github.com/shirou/gopsutil/v4/process"
 )
@@ -32,9 +33,9 @@ func AccessLog(next server.HandlerFunc) server.HandlerFunc {
 			reader := io.TeeReader(req.Body, buffer)
 			body, err := io.ReadAll(reader)
 			if err != nil {
-				ctx.Logger().Error(">>> :%+v\n, err:%+v", body, err)
+				ctx.Logger().ErrorContext(ctx, "read request body failed", "body", body, "err", err)
 			}
-			ctx.Logger().Debug(">>> body:%+v", string(body))
+			ctx.Logger().DebugContext(ctx, "request body", "body", string(body))
 
 			req.Body = io.NopCloser(buffer)
 		}
@@ -45,33 +46,36 @@ func AccessLog(next server.HandlerFunc) server.HandlerFunc {
 		defer func() {
 			rec := recover()
 			if rec != nil {
-				ctx.Logger().Alert("%v", rec)
-				ctx.Logger().Error("%s", string(debug.Stack()))
+				ctx.Logger().ErrorContext(ctx, "panic recovered", "panic", rec)
+				ctx.Logger().ErrorContext(ctx, "panic stack", "stack", string(debug.Stack()))
 				framework.Server().HTTPErrorHandler(fmt.Errorf("%v", rec), ctx)
 				errno = 500
 			}
 
 			sysInfo, err := monitor.ReportSysMonitor(ctx)
 			if err != nil {
-				ctx.Logger().Warn("report sys monitor fail %v", err)
+				ctx.Logger().WarnContext(ctx, "report system monitor failed", "err", err)
 				sysInfo = &monitor.SysMontor{MemInfo: &process.MemoryInfoStat{}}
 			}
-			ctx.Logger().Notice(
-				"[pid: %d] [threads: %d] [goroutine: %d] [mem: %.2fM %.1f%%] [cpu: %.1f%%] [fds: %d] [rnum: %d] [time: %.1fms] [status: %d] [errno: %d] [ip: %s] [method: %s] [request_uri: %s]",
-				os.Getegid(),
-				sysInfo.NumThreads,
-				sysInfo.NumGoroutine,
-				float64(sysInfo.MemInfo.RSS)/1024/1024,
-				sysInfo.MemPercent,
-				sysInfo.CPUPercent,
-				sysInfo.NumFDs,
-				rnum.Load(),
-				float64(time.Since(st).Microseconds())/1000,
-				code,
-				errno,
-				ctx.RealIP(),
-				ctx.Request().Method,
-				uri,
+			access := ctx.Logger()
+			if instance, err := logger.Instance("access"); err == nil {
+				access = instance.With("request_id", ctx.RequestID())
+			}
+			access.InfoContext(ctx, "http access",
+				"pid", os.Getpid(),
+				"threads", sysInfo.NumThreads,
+				"goroutines", sysInfo.NumGoroutine,
+				"memory_rss", sysInfo.MemInfo.RSS,
+				"memory_percent", sysInfo.MemPercent,
+				"cpu_percent", sysInfo.CPUPercent,
+				"fds", sysInfo.NumFDs,
+				"active_requests", rnum.Load(),
+				"duration_ms", float64(time.Since(st).Microseconds())/1000,
+				"status", code,
+				"errno", errno,
+				"ip", ctx.RealIP(),
+				"method", ctx.Request().Method,
+				"request_uri", uri,
 			)
 		}()
 

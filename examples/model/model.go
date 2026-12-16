@@ -98,10 +98,10 @@ func (mdl *RPCModel) Request(ctx framework.Context, method string, uri string, d
 		headers[httpclient.HeaderSpecifiedIP] = strings.Join(ips, ",")
 	}
 
-	ctx.Logger().Debug("rpc request: %s %s %v", method, url, headers)
+	ctx.Logger().DebugContext(ctx, "rpc request", "method", method, "url", url, "headers", headers)
 
 	body, status, err := DefaultClient().Request(ctx, method, url, data, headers)
-	ctx.Logger().Debug("rpc response: %s", string(body))
+	ctx.Logger().DebugContext(ctx, "rpc response", "body", string(body))
 	if err != nil {
 		return errors.Join(ErrRequestFail, err)
 	}

@@ -18,9 +18,10 @@ func RequestID(next server.HandlerFunc) server.HandlerFunc {
 			var err error
 			rid, err = strconv.ParseUint(param, 10, 64)
 			if err != nil {
-				ctx.Logger().Warn(
-					"[msg: request id error] [%s: %s] [err: %v]",
-					server.HeaderXRequestID, param, err,
+				ctx.Logger().WarnContext(ctx, "invalid request id",
+					"header", server.HeaderXRequestID,
+					"value", param,
+					"err", err,
 				)
 			}
 		}

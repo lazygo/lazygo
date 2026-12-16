@@ -8,25 +8,19 @@ import (
 	_ "github.com/go-sql-driver/mysql"
 	"github.com/lazygo/lazygo/cache"
 	"github.com/lazygo/lazygo/config"
-	"github.com/lazygo/lazygo/examples/framework"
 	cacheModel "github.com/lazygo/lazygo/examples/model/cache"
 	"github.com/lazygo/lazygo/httpclient/httpdns"
 	"github.com/lazygo/lazygo/locker"
-	"github.com/lazygo/lazygo/logger"
 	"github.com/lazygo/lazygo/memory"
 	"github.com/lazygo/lazygo/redis"
 	"github.com/lazygo/lazygo/sqldb"
 	"github.com/lazygo/pkg/cos"
+	"github.com/lazygo/pkg/logger"
 	"github.com/lazygo/pkg/mail"
 	"github.com/lazygo/pkg/sms"
 	"github.com/lazygo/pkg/wechat"
 	_ "github.com/mattn/go-sqlite3"
 )
-
-type Logger struct {
-	DefaultName string          `json:"default" toml:"default"`
-	Adapter     []logger.Config `json:"adapter" toml:"adapter"`
-}
 
 type Cache struct {
 	DefaultName string         `json:"default" toml:"default"`
@@ -75,13 +69,10 @@ func InitConfig(data []byte) (err error) {
 	}
 
 	// load logger config
-	err = base.Load("logger", func(conf Logger) error {
-		return logger.Init(conf.Adapter, conf.DefaultName)
-	})
+	err = base.Load("logger", logger.Init)
 	if err != nil {
 		return fmt.Errorf("init logger fail: %w", err)
 	}
-	framework.InitLogger()
 
 	// load mysql config
 	err = base.Load("mysql", func(conf []sqldb.MySQLConfig) error {

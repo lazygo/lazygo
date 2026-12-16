@@ -736,7 +736,23 @@ c.Event(method, subject)  // 获取事件频道，WebSocket/Call推送用（见�
 
 ## 日志
 
-> 该章节文档待补充。
+日志功能由 `github.com/lazygo/pkg/logger` 提供，基于标准库 `log/slog`，使用 `DEBUG`、`INFO`、`WARN`、`ERROR` 四个级别。请求上下文中的 `Logger()` 返回带 `request_id` 的 `*slog.Logger`，日志消息应保持静态，动态数据使用结构化字段：
+
+```go
+ctx.Logger().Info("user created", "uid", uid)
+ctx.Logger().Error("create user failed", "err", err)
+```
+
+配置由命名日志实例和后端组成，每个后端可通过 `levels` 接收指定级别，并独立配置 `text`/`json` 格式、异步队列和限流。完整示例见 `examples/config.toml`。
+
+- `async`：`queue_size` 设置队列长度；`on_full = "block"` 等待写入，`"drop"` 在队列满时拒绝写入。
+- `limit`：相同静态消息在 `interval` 内只写一次，之后放行时通过 `suppressed_count` 记录抑制数量；`idle_ttl` 和 `max_keys` 限制状态占用。
+- `file`：支持 `max_size`、`max_lines`、`daily`、`hourly` 轮转，以及 `max_files`、`max_days`、`max_hours` 保留策略。
+- `console`：默认写入 stdout，可设置 `option = {output = "stderr"}`。
+
+`logger.Logger` 同时实现 `Write([]byte) (int, error)`，原始字节会作为一条 Info 消息进入统一路由。通过 `logger.Register` 可在初始化前注册其他 Backend，例如对象存储；Backend 接收 slog 序列化后的字节，并实现 `Flush` 和 `Close`。
+
+进程退出前应调用 `logger.Close(ctx)`，等待异步队列排空并关闭后端。
 
 ## 模型
 

@@ -1,6 +1,7 @@
 package framework
 
 import (
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	stdContext "context"
 
 	"github.com/lazygo/lazygo/server"
+	"github.com/lazygo/pkg/logger"
 )
 
 var (
@@ -18,7 +20,7 @@ var (
 
 type Context interface {
 	server.Context
-	Logger() Logger
+	Logger() *slog.Logger
 	RequestID() uint64
 	UID() uint64
 	RealIP() string
@@ -29,11 +31,16 @@ type context struct {
 	server.Context
 }
 
-// Logger 日志记录器
-func (c *context) Logger() Logger {
-	return &loggerImpl{
-		Ctx: c,
+// Logger returns a request-scoped structured logger.
+func (c *context) Logger() *slog.Logger {
+	log, err := logger.Default()
+	if err != nil {
+		return slog.Default()
 	}
+	if rid := c.RequestID(); rid != 0 {
+		return log.With(slog.Uint64("request_id", rid))
+	}
+	return log.Logger
 }
 
 // RequestID 获取请求id

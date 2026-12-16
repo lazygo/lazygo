@@ -35,7 +35,7 @@ func (s *CommonController) Upload(req *request.ToolsUploadRequest) (any, error) 
 	filePath := path.Join(dir, filename)
 	err := cos.Upload(context.Background(), filePath, req.Image.File)
 	if err != nil {
-		s.Ctx.Logger().Warn("[msg: 上传文件失败] [err: %v]", err)
+		s.Ctx.Logger().WarnContext(s.Ctx, "upload file failed", "path", filePath, "err", err)
 		return nil, errors.ErrUploadCosFail
 	}
 
@@ -52,7 +52,7 @@ func (s *CommonController) Upload(req *request.ToolsUploadRequest) (any, error) 
 	mdlUpload := dbModel.NewUploadModel(s.Ctx)
 	id, err := mdlUpload.QueryBuilder().Insert(data)
 	if err != nil {
-		s.Ctx.Logger().Warn("[msg: 上传文件保存失败] [err: %v]", err)
+		s.Ctx.Logger().WarnContext(s.Ctx, "save uploaded file failed", "path", filePath, "err", err)
 		return nil, errors.ErrDBError
 	}
 
@@ -84,7 +84,7 @@ func (ctl *CommonController) Connection(req *request.ConnectionRequest) error {
 	r := ctl.Ctx.Request()
 	conn, err := websocket.Accept(w, r, opts)
 	if err != nil {
-		ctl.Ctx.Logger().Warn("[msg: accept websocket connection failed] [err: %v]", err)
+		ctl.Ctx.Logger().WarnContext(ctl.Ctx, "accept websocket connection failed", "err", err)
 		return fmt.Errorf("accept websocket connection failed: %w", err)
 	}
 

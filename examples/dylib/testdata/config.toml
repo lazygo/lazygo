@@ -1,25 +1,23 @@
 [logger]
-default = "console-log"
+default = "app"
 
-[[logger.adapter]]
-name = "app-log"
-adapter = "console"
-level = 7
+[[logger.instances]]
+name = "app"
 
-[[logger.adapter]]
-name = "access-log"
+[[logger.instances.backends]]
+name = "console"
 adapter = "console"
-level = 7
+format = "text"
+levels = ["debug", "info", "warn", "error"]
 
-[[logger.adapter]]
-name = "error-log"
-adapter = "console"
-level = 7
+[[logger.instances]]
+name = "access"
 
-[[logger.adapter]]
-name = "console-log"
+[[logger.instances.backends]]
+name = "console"
 adapter = "console"
-level = 7
+format = "text"
+levels = ["info"]
 
 [server]
 addr = "127.0.0.1:18098"

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/lazygo/lazygo/cron"
 	"github.com/lazygo/lazygo/examples/config"
@@ -16,6 +17,7 @@ import (
 	"github.com/lazygo/lazygo/examples/router"
 	"github.com/lazygo/lazygo/locker"
 	"github.com/lazygo/lazygo/server"
+	"github.com/lazygo/pkg/logger"
 )
 
 func main() {
@@ -29,6 +31,13 @@ func main() {
 	if err != nil {
 		log.Fatalf("[msg: load config file error] [err: %v]", err)
 	}
+	defer func() {
+		closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := logger.Close(closeCtx); err != nil {
+			log.Printf("close logger: %v", err)
+		}
+	}()
 
 	app := framework.Server()
 	app.Debug = config.ServerConfig.Debug

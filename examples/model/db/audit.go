@@ -50,7 +50,7 @@ func (mdl *AuditModel) Log(uid uint64, opType string, data any, relateID string)
 		"ip":        mdl.Ctx.RealIP(),
 	})
 	if err != nil {
-		mdl.Ctx.Logger().Warn("[msg: add user audit log fail] [err: %v]", err)
+		mdl.Ctx.Logger().WarnContext(mdl.Ctx, "add user audit log failed", "uid", uid, "err", err)
 	}
 }
 

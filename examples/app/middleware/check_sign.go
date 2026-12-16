@@ -35,7 +35,7 @@ func CheckSign(fields ...string) server.MiddlewareFunc {
 			signStr := strings.Join(data, "&")
 			wantSign := hex.EncodeToString(hmac.New(sha256.New, []byte(secret)).Sum([]byte(signStr)))
 			if wantSign != sign {
-				ctx.Logger().Warn("[msg: check sign fail] [want: %s] [has: %s] [signstr: %s]", wantSign, sign, signStr)
+				ctx.Logger().WarnContext(ctx, "check sign failed", "want", wantSign, "has", sign, "sign_string", signStr)
 				return errors.ErrInvalidParams
 			}
 

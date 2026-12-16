@@ -1,12 +1,13 @@
 package framework
 
 import (
-	"io"
 	"log"
+	"log/slog"
 	"os"
 	"sync"
 
 	"github.com/lazygo/lazygo/server"
+	"github.com/lazygo/pkg/logger"
 )
 
 var (
@@ -32,13 +33,11 @@ func Server() *server.Server {
 			return ctx.Succ(data)
 		})
 
-		// 未经过 lazygo config 初始化日志的场景（如 agent）退化为 stderr，
-		// 否则 nil writer 会在 server 首次输出日志时 panic
-		var w io.Writer = os.Stderr
-		if ErrorLog != nil {
-			w = ErrorLog
+		// 未初始化 lazygo logger 时退化为 stderr。
+		httpServer.Logger = log.New(os.Stderr, "", log.LstdFlags|log.Llongfile)
+		if log, err := logger.Default(); err == nil {
+			httpServer.Logger = slog.NewLogLogger(log.Handler(), slog.LevelError)
 		}
-		httpServer.Logger = log.New(w, "", log.LstdFlags|log.Llongfile)
 	})
 	return httpServer
 }

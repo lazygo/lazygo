@@ -26,7 +26,7 @@ func Third(next server.HandlerFunc) server.HandlerFunc {
 					return nil
 				}
 
-				ctx.Logger().Info("[msg: auth info] [auth: %+v]", auth)
+				ctx.Logger().InfoContext(ctx, "third-party auth info", "auth", auth)
 				// WithValue 设置uid，可使用ctx.GetUID()取出
 				ctx.WithValue("uid", auth.UID)
 				ctx.WithValue("appid", auth.Appid)
@@ -39,7 +39,7 @@ func Third(next server.HandlerFunc) server.HandlerFunc {
 			}
 			_, _, err := jwt.ParseToken(utils.JwtDec, token, validator...)
 			if err != nil {
-				ctx.Logger().Warn("[msg: parse user token fail, try direct check code] [token: %s]", token)
+				ctx.Logger().WarnContext(ctx, "parse user token failed; trying direct code", "token", token)
 			}
 		}
 

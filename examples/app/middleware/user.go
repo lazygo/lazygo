@@ -27,16 +27,16 @@ func User(next server.HandlerFunc) server.HandlerFunc {
 				cache := cacheModel.NewAuthUserCache(ctx)
 				auth, ok, err := cache.Get(code)
 				if err != nil {
-					ctx.Logger().Warn("[msg: get auth cache fail] [error: db error] [err: %v]", err)
+					ctx.Logger().WarnContext(ctx, "get auth cache failed", "err", err)
 					return errors.ErrDBError
 				}
 
 				// todo: 验证auth.id 和 claims.Subject是否相同
 				if !ok {
-					ctx.Logger().Warn("[msg: get auth cache fail] [code: %s] [err: %v]", code, err)
+					ctx.Logger().WarnContext(ctx, "auth cache entry missing", "code", code)
 					return nil
 				}
-				ctx.Logger().Info("[msg: auth info] [auth: %+v]", auth)
+				ctx.Logger().InfoContext(ctx, "auth info", "auth", auth)
 				// WithValue 设置uid，可使用ctx.GetUID()取出
 				ctx.WithValue("uid", auth.UID)
 				ctx.WithValue("appid", auth.Appid)
@@ -49,7 +49,7 @@ func User(next server.HandlerFunc) server.HandlerFunc {
 			}
 			_, _, err := jwt.ParseToken(utils.JwtDec, token, validator...)
 			if err != nil {
-				ctx.Logger().Warn("[msg: parse user token fail, try direct check code] [token: %s]", token)
+				ctx.Logger().WarnContext(ctx, "parse user token failed; trying direct code", "token", token)
 			}
 		}
 

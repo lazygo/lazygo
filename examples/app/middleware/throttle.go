@@ -16,11 +16,11 @@ func Throttle(n int64, duration time.Duration) server.MiddlewareFunc {
 			cacheTicker := cacheModel.NewTickerCache(ctx)
 			ok, err := cacheTicker.Can(ctx, ctx.GetRoutePath(), n, duration)
 			if err != nil {
-				ctx.Logger().Error("[msg: ticker cache error] [error: db error] [err: %v]", err)
+				ctx.Logger().ErrorContext(ctx, "ticker cache failed", "err", err)
 				return errors.ErrDBError
 			}
 			if !ok {
-				ctx.Logger().Info("[msg: too many attempts] [err: %v]", err)
+				ctx.Logger().InfoContext(ctx, "too many attempts")
 				return errors.ErrTooManyAttempts
 			}
 			ctx.WithValue(cacheModel.ThrottleDuration, duration)
