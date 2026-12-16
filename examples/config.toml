@@ -68,60 +68,44 @@
         option= {account = "186529", secret = "kasCXQzsJzjZnsQm3N7v"}
 
 [logger]
-default = "app"
+    default = "app"
 
-[[logger.instances]]
-name = "app"
-caller = true
+    [[logger.instances]]
+        name = "app"
+        caller = true
 
-[[logger.instances.backends]]
-name = "console"
-adapter = "console"
-format = "text"
-levels = ["debug", "info", "warn", "error"]
+        [[logger.instances.backends]]
+            name = "console"
+            adapter = "console"
+            format = "text"
+            levels = ["debug", "info", "warn", "error"]
+            async = { queue_size = 1024, on_full = "block" }
 
-[logger.instances.backends.async]
-queue_size = 1024
-on_full = "block"
+        [[logger.instances.backends]]
+            name = "app-file"
+            adapter = "file"
+            format = "json"
+            levels = ["debug", "info"]
+            async = { queue_size = 4096, on_full = "block" }
+            option = { filename = "logs/app.log", daily = "true", max_days = "30", max_size = "104857600", max_files = "10" }
 
-[[logger.instances.backends]]
-name = "app-file"
-adapter = "file"
-format = "json"
-levels = ["debug", "info"]
-option = {filename = "logs/app.log", daily = "true", max_days = "30", max_size = "104857600", max_files = "10"}
+        [[logger.instances.backends]]
+            name = "error-file"
+            adapter = "file"
+            format = "json"
+            levels = ["warn", "error"]
+            async = { queue_size = 4096, on_full = "block" }
+            limit = { interval = "1m", idle_ttl = "30m", max_keys = 10000 }
+            option = { filename = "logs/error.log", daily = "true", max_days = "30", max_size = "104857600", max_files = "10" }
 
-[logger.instances.backends.async]
-queue_size = 4096
-on_full = "block"
+    [[logger.instances]]
+        name = "access"
+        caller = true
 
-[[logger.instances.backends]]
-name = "error-file"
-adapter = "file"
-format = "json"
-levels = ["warn", "error"]
-option = {filename = "logs/error.log", daily = "true", max_days = "30", max_size = "104857600", max_files = "10"}
-
-[logger.instances.backends.async]
-queue_size = 4096
-on_full = "block"
-
-[logger.instances.backends.limit]
-interval = "1m"
-idle_ttl = "30m"
-max_keys = 10000
-
-[[logger.instances]]
-name = "access"
-caller = true
-
-[[logger.instances.backends]]
-name = "access-file"
-adapter = "file"
-format = "json"
-levels = ["info"]
-option = {filename = "logs/access.log", daily = "true", max_days = "30", max_size = "104857600", max_files = "10"}
-
-[logger.instances.backends.async]
-queue_size = 4096
-on_full = "block"
+        [[logger.instances.backends]]
+            name = "access-file"
+            adapter = "file"
+            format = "json"
+            levels = ["info"]
+            async = { queue_size = 4096, on_full = "block" }
+            option = { filename = "logs/access.log", daily = "true", max_days = "30", max_size = "104857600", max_files = "10" }
