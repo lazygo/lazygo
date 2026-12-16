@@ -704,6 +704,10 @@ func TestContextWithValue(t *testing.T) {
 	c.WithValue("name", "Jon Snow")
 	assert.Equal("Jon Snow", c.Value("name"))
 
+	type typedKey struct{}
+	c.WithValue(typedKey{}, "typed value")
+	assert.Equal("typed value", c.Value(typedKey{}))
+
 	// lazygo 特有语义：写入 nil 删除 key
 	c.WithValue("name", nil)
 	assert.Nil(c.Value("name"))

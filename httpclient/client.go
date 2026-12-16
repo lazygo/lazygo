@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"strconv"
@@ -29,6 +30,7 @@ const (
 
 type Client struct {
 	http.Client
+	logger *slog.Logger
 }
 
 func (hc *Client) ReadResponse(resp *http.Response) ([]byte, error) {
@@ -138,15 +140,21 @@ func (hc *Client) Request(ctx context.Context, httpMethod string, url string, bo
 		defer cancel()
 	}
 
-	if headers[HeaderSpecifiedIP] != "" {
+	specified := headers[HeaderSpecifiedIP]
+	if specified != "" {
 		// 控制头不转发给目标服务器
 		delete(headers, HeaderSpecifiedIP)
 		var ips []netip.Addr
-		iplist := strings.SplitSeq(headers[HeaderSpecifiedIP], ",")
+		iplist := strings.SplitSeq(specified, ",")
 		for item := range iplist {
 			ip, err := netip.ParseAddr(item)
 			if err != nil {
-				LogError("parse header %s=%s fail, %v", HeaderSpecifiedIP, headers[HeaderSpecifiedIP], err)
+				loggerFor(ctx, hc.logger).ErrorContext(ctx, "invalid specified IP header",
+					"header", HeaderSpecifiedIP,
+					"value", specified,
+					"address", item,
+					"err", err,
+				)
 				continue
 			}
 			ips = append(ips, ip)

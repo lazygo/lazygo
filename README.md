@@ -102,8 +102,7 @@ make build
 │   ├── app.go                       // 提供Server单例
 │   ├── context.go                   // 用户拓展server.Context，在controller和middleware中可以使用拓展Context中提供的方法
 │   ├── exception.go                 // 错误处理
-│   ├── handler.go                   // 提供一些 HandlerFunc 转换函数
-│   └── logger.go                    // 提供日志记录器
+│   └── handler.go                   // 提供一些 HandlerFunc 转换函数
 ├── go.mod
 ├── main.go
 ├── Dockerfile
@@ -763,6 +762,8 @@ TOML 中每出现一个 `[[logger.instances]]` 就新增一条独立日志管线
 
 进程退出前应调用 `logger.Close(ctx)`，等待异步队列排空并关闭后端。
 
+Cron Runner 和 HTTPClient Manager 持有各自的 `*slog.Logger`，并自动添加 `component` 字段；可通过 `cron.WithLogger(log)`、`httpclient.WithLogger(log)` 注入应用 logger。RequestID 中间件会将带 `request_id` 的请求 logger 写入请求 context，HTTPClient 优先使用该 logger，因此同一请求内的 DNS 和 RPC 日志可以关联；后台任务没有请求 logger 时回退到组件 logger，不会复用其他请求的字段。
+
 ## 模型
 
 模型层基于 `TxModel[T]` 泛型封装常用 CRUD，底层数据访问见 [SQL数据库](#sql数据库)。
@@ -1296,7 +1297,7 @@ body, statusCode, err := c.Request(ctx, http.MethodPost, "https://api.example.co
 
 ### 其他
 
-- `httpclient.LogDebug` / `httpclient.LogError` 为包级日志函数变量，可替换为项目日志器
+- `httpclient.New(..., httpclient.WithLogger(log))` 可注入组件 logger；请求 context 中存在请求 logger 时自动继承 `request_id` 等字段，否则使用组件 logger
 - DNS 解析结果缓存2分钟；同域名多IP时依次尝试直至连通
 
 ## 动态库（c-shared）示例

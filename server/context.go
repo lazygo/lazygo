@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -19,7 +20,11 @@ import (
 	"time"
 
 	"github.com/lazygo/pkg/goutils"
+	"github.com/lazygo/pkg/logger"
 )
+
+// LoggerContextKey identifies the request-scoped logger in Context values.
+const LoggerContextKey logger.LoggerCtxKey = "request_logger"
 
 type (
 	File struct {
@@ -71,8 +76,11 @@ type (
 		FormFile(name string) (*multipart.FileHeader, error)
 		MultipartForm() (*multipart.Form, error)
 
+		// RequestID 获取请求id
+		RequestID() uint64
+
 		// WithValue 存入数据到当前请求的context
-		WithValue(key string, val any)
+		WithValue(key, val any)
 
 		// SetResponseHeader 设置响应头
 		SetResponseHeader(headerOptions map[string]string) *context
@@ -111,11 +119,14 @@ type (
 		// Error invokes the registered HTTP error handler. Generally used by middleware.
 		Error(err error)
 
+		// Handler returns the matched handler by router.
+		Handler() HandlerFunc
+
 		// Event 获取event对象
 		Event(method, subject string) *Event
 
-		// Handler returns the matched handler by router.
-		Handler() HandlerFunc
+		// Logger returns a request-scoped structured logger.
+		Logger() *slog.Logger
 
 		// IsDebug return the Server is debug.
 		IsDebug() bool
@@ -129,7 +140,7 @@ type (
 		pvalues        []string
 		query          url.Values
 		handler        HandlerFunc
-		store          Map
+		store          map[any]any
 		server         *Server
 		lock           sync.RWMutex
 	}
@@ -389,18 +400,41 @@ func (c *context) MultipartForm() (*multipart.Form, error) {
 	return c.request.MultipartForm, err
 }
 
-func (c *context) WithValue(key string, val any) {
+func (c *context) RequestID() uint64 {
+	rid, _ := c.Value(HeaderXRequestID).(uint64)
+	return rid
+}
+
+// WithValue stores a value under a comparable key; nil deletes the entry.
+func (c *context) WithValue(key, val any) {
 	c.lock.Lock()
 	defer c.lock.Unlock()
 
 	if c.store == nil {
-		c.store = make(Map)
+		c.store = make(map[any]any)
 	}
 	if val == nil {
 		delete(c.store, key)
 		return
 	}
 	c.store[key] = val
+}
+
+// Value returns the value associated with this context for key, or nil
+// if no value is associated with key. Successive calls to Value with
+// the same key returns the same result.
+func (c *context) Value(key any) any {
+	c.lock.RLock()
+	val, ok := c.store[key]
+	c.lock.RUnlock()
+	if ok {
+		return val
+	}
+	// request可能为nil（如AcquireContext后未reset即使用），此时仅查store
+	if c.request == nil {
+		return nil
+	}
+	return c.request.Context().Value(key)
 }
 
 // SetResponseHeader 设置响应头
@@ -519,6 +553,18 @@ func (c *context) Event(method, subject string) *Event {
 	return c.s().Event(method, subject)
 }
 
+// Logger returns a request-scoped structured logger.
+func (c *context) Logger() *slog.Logger {
+	log, err := logger.Default()
+	if err != nil {
+		return slog.Default()
+	}
+	if rid := c.RequestID(); rid != 0 {
+		return log.With(slog.Uint64("request_id", rid))
+	}
+	return log.Logger
+}
+
 func (c *context) IsDebug() bool {
 	return c.s().Debug
 }
@@ -536,25 +582,6 @@ func (c *context) Done() <-chan struct{} {
 // Err returns nil when c.Request has no Context.
 func (c *context) Err() error {
 	return c.request.Context().Err()
-}
-
-// Value returns the value associated with this context for key, or nil
-// if no value is associated with key. Successive calls to Value with
-// the same key returns the same result.
-func (c *context) Value(key any) any {
-	if keyAsString, ok := key.(string); ok {
-		c.lock.RLock()
-		val, ok := c.store[keyAsString]
-		c.lock.RUnlock()
-		if ok {
-			return val
-		}
-	}
-	// request可能为nil（如AcquireContext后未reset即使用），此时仅查store
-	if c.request == nil {
-		return nil
-	}
-	return c.request.Context().Value(key)
 }
 
 // Reset resets the context after request completes. It must be called along

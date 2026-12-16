@@ -19,8 +19,7 @@ func RequestID(next server.HandlerFunc) server.HandlerFunc {
 			rid, err = strconv.ParseUint(param, 10, 64)
 			if err != nil {
 				ctx.Logger().WarnContext(ctx, "invalid request id",
-					"header", server.HeaderXRequestID,
-					"value", param,
+					server.HeaderXRequestID, param,
 					"err", err,
 				)
 			}
@@ -30,6 +29,7 @@ func RequestID(next server.HandlerFunc) server.HandlerFunc {
 		}
 
 		ctx.WithValue(server.HeaderXRequestID, rid)
+		ctx.WithValue(server.LoggerContextKey, ctx.Logger())
 		ctx.ResponseWriter().Header().Set(server.HeaderXRequestID, strconv.FormatUint(rid, 10))
 
 		return next(ctx)

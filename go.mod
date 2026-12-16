@@ -10,7 +10,7 @@ require (
 	github.com/coder/websocket v1.8.16
 	github.com/go-sql-driver/mysql v1.10.2
 	github.com/klauspost/compress v1.20.5
-	github.com/lazygo/pkg v0.0.0-20261216094029-365e694efd1d
+	github.com/lazygo/pkg v0.0.0-20261216115515-ab31082878da
 	github.com/mattn/go-sqlite3 v1.14.53
 	github.com/patrickmn/go-cache v2.1.0+incompatible
 	github.com/redis/go-redis/v9 v9.23.0

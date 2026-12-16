@@ -101,7 +101,7 @@ func (s *Server) newContext(r *http.Request, w http.ResponseWriter) Context {
 	return &context{
 		request:        r,
 		responseWriter: NewResponseWriter(w),
-		store:          make(Map),
+		store:          make(map[any]any),
 		server:         s,
 		pvalues:        make([]string, *s.maxParam),
 		handler:        NotFoundHandler,

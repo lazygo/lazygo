@@ -6,7 +6,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -28,14 +28,10 @@ var (
 var dnscache = cache.New(2*time.Minute, 10*time.Minute)
 
 type Manager struct {
+	logger   *slog.Logger
 	resolver *net.Resolver
 	httpdns  httpdns.HTTPDNS
 }
-
-var (
-	LogDebug = func(format string, v ...any) { log.Output(2, fmt.Sprintf(format, v...)) }
-	LogError = func(format string, v ...any) { log.Output(2, fmt.Sprintf(format, v...)) }
-)
 
 type specifiedIPCtxKey struct{}
 type SpecifiedIP []netip.Addr
@@ -53,8 +49,11 @@ type HttpConfig struct {
 	MaxIdleConnsPerHost int
 }
 
-func New(conf *Config) *Manager {
-	m := &Manager{}
+func New(conf *Config, options ...Option) *Manager {
+	m := &Manager{logger: slog.Default().With("component", "httpclient")}
+	for _, option := range options {
+		option(m)
+	}
 	if conf.DNSResolverAddr != "" {
 		m.resolver = resolver(conf.DNSResolverAddr)
 	}
@@ -104,7 +103,7 @@ func (m *Manager) Transport(config *HttpConfig) *http.Transport {
 				} else {
 					ips, err := m.lookupHost(ctx, addr[:separator])
 					if err != nil {
-						LogError("resolve dns fail: %v", err)
+						loggerFor(ctx, m.logger).ErrorContext(ctx, "resolve DNS failed", "address", addr, "err", err)
 						return nil, fmt.Errorf("resolve dns fail: %w", err)
 					}
 					for _, ip := range ips {
@@ -149,9 +148,10 @@ func (m *Manager) Transport(config *HttpConfig) *http.Transport {
 func (m *Manager) lookupHost(ctx context.Context, host string) ([]netip.Addr, error) {
 
 	var addrs []netip.Addr
+	log := loggerFor(ctx, m.logger)
 
 	if ips, found := dnscache.Get(host); found {
-		LogDebug("lookup host %s found in cache: %s", host, ips.([]netip.Addr))
+		log.DebugContext(ctx, "DNS cache hit", "host", host, "addresses", ips.([]netip.Addr))
 		return ips.([]netip.Addr), nil
 	}
 
@@ -162,15 +162,15 @@ func (m *Manager) lookupHost(ctx context.Context, host string) ([]netip.Addr, er
 	}
 	ips, err := resolver.LookupIPAddr(ctx, host)
 	if err != nil {
-		LogError("lookup host %s fail, try httpdns: %v", host, err)
+		log.ErrorContext(ctx, "DNS lookup failed; trying HTTPDNS", "host", host, "err", err)
 	}
 
 	if err == nil && len(ips) > 0 {
 		for _, ip := range ips {
-			LogDebug("lookup host %s: %s", host, ip.String())
+			log.DebugContext(ctx, "DNS address resolved", "host", host, "address", ip.String())
 			addr, ok := netipx.FromStdIP(ip.IP)
 			if !ok {
-				LogError("lookup host %s fail: %s", host, ip.String())
+				log.ErrorContext(ctx, "invalid DNS address", "host", host, "address", ip.String())
 				continue
 			}
 			addrs = append(addrs, addr)
@@ -182,10 +182,10 @@ func (m *Manager) lookupHost(ctx context.Context, host string) ([]netip.Addr, er
 	}
 	// 请求其他的DNS服务
 	if m.httpdns != nil {
-		LogDebug("resolve dns fail, try httpdns")
+		log.DebugContext(ctx, "resolving host with HTTPDNS", "host", host)
 		addrs, err = m.httpdns.LookupIPAddr(ctx, host)
 		if err != nil {
-			LogError("resolve httpdns fail: %v", err)
+			log.ErrorContext(ctx, "HTTPDNS lookup failed", "host", host, "err", err)
 		}
 		if err == nil && len(addrs) > 0 {
 			dnscache.Set(host, addrs, cache.DefaultExpiration)
@@ -213,5 +213,6 @@ func (m *Manager) Client(config *HttpConfig) *Client {
 	client.Timeout = config.Timeout
 	return &Client{
 		Client: client,
+		logger: m.logger,
 	}
 }
