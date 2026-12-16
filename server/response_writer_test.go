@@ -7,6 +7,7 @@ package server
 
 import (
 	"bytes"
+	stdContext "context"
 	"fmt"
 	"io"
 	"net/http"
@@ -187,4 +188,12 @@ func TestResponseWriterPlainIOWriter(t *testing.T) {
 
 	// Flush 不 panic
 	rw.Flush()
+}
+
+func TestFakeRequestHasEmptyBody(t *testing.T) {
+	req := FakeRequest(stdContext.Background())
+	assert.Equal(t, http.NoBody, req.Body)
+	body, err := io.ReadAll(req.Body)
+	assert.NoError(t, err)
+	assert.Empty(t, body)
 }

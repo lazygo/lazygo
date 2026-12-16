@@ -127,6 +127,7 @@ func (r *ResponseWriter) reset(w http.ResponseWriter) {
 
 func FakeRequest(ctx stdContext.Context) *http.Request {
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, InternalFakeURI, nil)
+	req.Body = http.NoBody
 	return req
 }
 

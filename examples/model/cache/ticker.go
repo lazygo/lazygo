@@ -27,7 +27,7 @@ func NewTickerCache(ctx framework.Context) *TickerCache {
 		ttl:    1800,
 		format: "system:ticker:%s:%d",
 	}
-	mdl.SetClient("lazygo-cache")
+	mdl.SetClient("lazygo-rds")
 	return mdl
 }
 
