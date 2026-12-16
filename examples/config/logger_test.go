@@ -21,7 +21,7 @@ func TestLoggerConfigEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	tempDir := t.TempDir()
-	if err := base.Load("logger", func(conf logger.Config) error {
+	if err := base.Load("logger", func(conf Logger) error {
 		for instanceIndex := range conf.Instances {
 			for backendIndex := range conf.Instances[instanceIndex].Backends {
 				backend := &conf.Instances[instanceIndex].Backends[backendIndex]
@@ -30,7 +30,7 @@ func TestLoggerConfigEndToEnd(t *testing.T) {
 				}
 			}
 		}
-		return logger.Init(conf)
+		return logger.Init(conf.Instances, conf.DefaultName)
 	}); err != nil {
 		t.Fatal(err)
 	}

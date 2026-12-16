@@ -22,6 +22,11 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
+type Logger struct {
+	DefaultName string                  `json:"default" toml:"default"`
+	Instances   []logger.InstanceConfig `json:"instances" toml:"instances"`
+}
+
 type Cache struct {
 	DefaultName string         `json:"default" toml:"default"`
 	Adapter     []cache.Config `json:"adapter" toml:"adapter"`
@@ -69,7 +74,9 @@ func InitConfig(data []byte) (err error) {
 	}
 
 	// load logger config
-	err = base.Load("logger", logger.Init)
+	err = base.Load("logger", func(conf Logger) error {
+		return logger.Init(conf.Instances, conf.DefaultName)
+	})
 	if err != nil {
 		return fmt.Errorf("init logger fail: %w", err)
 	}
