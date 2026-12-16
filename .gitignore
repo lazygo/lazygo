@@ -23,6 +23,8 @@
 *.xz
 *.a
 *.tmp
+*.db
+*.dat
 tmp_*
 __debug*
 

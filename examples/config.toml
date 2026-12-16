@@ -62,7 +62,7 @@
 
 [httpdns]
     default = "baidu"
-    [[locker.adapter]]
+    [[httpdns.adapter]]
         name = "baidu"
         adapter = "baidu"
         option= {account = "186529", secret = "kasCXQzsJzjZnsQm3N7v"}

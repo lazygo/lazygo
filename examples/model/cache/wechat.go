@@ -26,7 +26,7 @@ func NewWechatCache() *WechatCache {
 		ttl:    60,
 		format: "wechat:%s",
 	}
-	mdl.SetClient("lazygo-cache")
+	mdl.SetClient("lazygo-rds")
 	return mdl
 }
 
