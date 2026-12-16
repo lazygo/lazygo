@@ -68,8 +68,13 @@
         option= {account = "186529", secret = "kasCXQzsJzjZnsQm3N7v"}
 
 [logger]
+    # default 指定 logger.Default() 返回的日志实例。
     default = "app"
 
+    # 每个 [[logger.instances]] 创建一条独立日志管线，例如 app 和 access。
+    # 随后的 [[logger.instances.backends]] 都归属于最近声明的实例，
+    # 直到遇到下一个 [[logger.instances]]。
+    # 一个实例可配置多个后端；一条日志会写入 levels 匹配的全部后端。
     [[logger.instances]]
         name = "app"
         caller = true

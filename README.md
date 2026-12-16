@@ -745,6 +745,15 @@ ctx.Logger().Error("create user failed", "err", err)
 
 配置由命名日志实例和后端组成，每个后端可通过 `levels` 接收指定级别，并独立配置 `text`/`json` 格式、异步队列和限流。完整示例见 `examples/config.toml`。
 
+TOML 中每出现一个 `[[logger.instances]]` 就新增一条独立日志管线，例如应用日志 `app` 和访问日志 `access`。其后的 `[[logger.instances.backends]]` 都归属于最近声明的实例，直到下一个 `[[logger.instances]]`。一个实例可以追加多个后端；这些后端是同时输出的关系，一条日志会进入所有 `levels` 匹配的后端，而不是只选择第一个。
+
+以示例中的 `app` 实例为例：
+
+- `console` 配置全部四个级别，因此所有应用日志都会写控制台。
+- `app-file` 只配置 `debug`、`info`，因此这两个级别还会写入 `logs/app.log`。
+- `error-file` 只配置 `warn`、`error`，因此这两个级别还会写入 `logs/error.log`。
+- `access` 是另一个实例，其 `info` 访问日志只进入自己的 `access-file`，不会混入上述应用文件。
+
 - `async`：`queue_size` 设置队列长度；`on_full = "block"` 等待写入，`"drop"` 在队列满时拒绝写入。
 - `limit`：相同静态消息在 `interval` 内只写一次，之后放行时通过 `suppressed_count` 记录抑制数量；`idle_ttl` 和 `max_keys` 限制状态占用。
 - `file`：支持 `max_size`、`max_lines`、`daily`、`hourly` 轮转，以及 `max_files`、`max_days`、`max_hours` 保留策略。
