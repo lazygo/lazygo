@@ -235,7 +235,7 @@ err := app.Close()
 **按 HTTP 方法注册**
 
 | 注册方法 | HTTP 方法 | 典型用途 |
-|---|---|---|
+| --- | --- | --- |
 | `Get` | GET | 查询资源 |
 | `Post` | POST | 创建资源、表单提交 |
 | `Put` | PUT | 整体更新资源 |
@@ -251,7 +251,7 @@ err := app.Close()
 以下两个不是标准 HTTP 方法，而是**统一事件传输入口**：让 WebSocket 长连接和进程内 Call 调用复用框架的路由、控制器与中间件体系。传入消息会被转换为 method=WEBSOCKET（或 CALL）的内部请求，按消息中的 `uri` 走路由分发，响应再按 `rid` 配对送回。
 
 | 注册方法 | 方法名 | 说明 |
-|---|---|---|
+| --- | --- | --- |
 | `WebSocket` | `WEBSOCKET` | 处理经 WebSocket 连接传入的请求（长连接 RPC） |
 | `Call` | `CALL` | 处理进程内调用桥传入的请求（同进程 RPC） |
 
@@ -467,7 +467,7 @@ orders.Cron(
 ### 任务选项
 
 | 选项 | 说明 |
-|---|---|
+| --- | --- |
 | `WithTimeout` | 单次尝试的超时时间，0 表示不限制 |
 | `WithRunOnStart` | 启动时提前执行下一次计划，并消费该次计划 |
 | `WithOverlap` | 前次未结束时的策略：`OverlapSkip`（默认）、`OverlapWait`、`OverlapAllow` |
@@ -757,6 +757,16 @@ TOML 中每出现一个 `[[logger.instances]]` 就新增一条独立日志管线
 - `limit`：相同静态消息在 `interval` 内只写一次，之后放行时通过 `suppressed_count` 记录抑制数量；`idle_ttl` 和 `max_keys` 限制状态占用。
 - `file`：支持 `max_size`、`max_lines`、`daily`、`hourly` 轮转，以及 `max_files`、`max_days`、`max_hours` 保留策略。
 - `console`：默认写入 stdout，可设置 `option = {output = "stderr"}`。
+
+代码级限频可使用 `logger.InfoEvery`。它在日志进入任何后端之前，按显式 key 和时间间隔限制 Info 日志；相同 key 的下一次放行会携带 `suppressed_count`：
+
+```go
+logger.InfoEvery(ctx.Logger(), "ticker.read", time.Minute,
+    "read websocket message", "value", value,
+)
+```
+
+后端 `limit` 按静态消息分别限制每个后端，`InfoEvery` 则按调用方指定的 key 统一限制，因此相同消息可以使用不同 key，不同消息也可以共享一个 key。`interval <= 0` 表示不限频，`log == nil` 时使用 `slog.Default()`。
 
 `logger.Logger` 同时实现 `Write([]byte) (int, error)`，原始字节会作为一条 Info 消息进入统一路由。通过 `logger.Register` 可在初始化前注册其他 Backend，例如对象存储；Backend 接收 slog 序列化后的字节，并实现 `Flush` 和 `Close`。
 
@@ -1288,7 +1298,7 @@ body, statusCode, err := c.Request(ctx, http.MethodPost, "https://api.example.co
 除普通请求头外，还支持三个控制头（由客户端消费，不会转发给目标服务器）：
 
 | 控制头 | 说明 |
-|---|---|
+| --- | --- |
 | `X-Control-Request-Retry-Times` | 失败重试次数，0-10，默认3 |
 | `X-Control-Request-Timeout-Sec` | 本次请求超时（秒），覆盖客户端默认超时 |
 | `X-Control-Request-Specified-IP` | 逗号分隔的IP列表，跳过DNS解析直连这些IP（多IP依次尝试） |
@@ -1319,7 +1329,7 @@ dylib 初始化只启动 Cron，不启动 HTTP。宿主通过 `Request` 传入�
 ### 宿主 API（hostbridge.h）
 
 | 函数 | 方向 | 说明 |
-|---|---|---|
+| --- | --- | --- |
 | `Init(cfg, mode, handle)` | 宿主→库 | 根据cfg路径或内容初始化配置，启动Cron与事件桥，HTTP默认停止；`mode` 取 `DELIVERY_MODE_*`，`handle` 随模式为回调函数指针或窗口句柄 |
 | `EventLoop(uri, szURI, resp, szResp)` | 库→宿主 | 事件队列模式：宿主主循环轮询取请求（返回 rid，0 表示空） |
 | `AsyncSend(rid, uri, header, body)` | 宿主→库 | 宿主回送/推送事件，按 rid 配对挂起的请求 |
