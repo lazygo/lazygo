@@ -29,7 +29,11 @@ func main() {
 
 	err := config.Init(*ptrConfigPath)
 	if err != nil {
-		log.Fatalf("[msg: load config file error] [err: %v]", err)
+		log.Fatalf("load config file: %v", err)
+	}
+	appLog, err := logger.Default()
+	if err != nil {
+		log.Fatalf("get application logger: %v", err)
 	}
 	defer func() {
 		closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -47,18 +51,20 @@ func main() {
 
 	lockerInstance, err := locker.Instance(locker.DefaultName())
 	if err != nil {
-		log.Fatalf("[msg: get locker error] [err: %v]", err)
+		appLog.Error("get locker failed", "err", err)
+		return
 	}
 
 	fmt.Println("Listen " + config.ServerConfig.Addr)
 	app = router.Attach(app).EnableCronJobs(
 		server.WithCronOutput(os.Stdout),
 		server.WithCronRunnerOptions(
+			cron.WithLogger(appLog.Logger),
 			cron.WithLimiter(cacheModel.NewTickerCache(nil)),
 			cron.WithLocker(lockerInstance),
 		),
 	)
 	if err := app.Start(ctx, config.ServerConfig.Addr); err != nil {
-		log.Printf("[msg: application stopped with error] [err: %v]", err)
+		appLog.Error("application stopped with error", "err", err)
 	}
 }
