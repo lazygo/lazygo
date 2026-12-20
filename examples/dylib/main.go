@@ -53,24 +53,11 @@ var cBridge ebridge.Bridge
 
 //export Init
 func Init(cfg *C.TCHAR, mode C.uint, handle C.uintptr_t) C.int {
-	cfgStr := ebridge.TCharGoString(unsafe.Pointer(cfg))
-	if goutils.IsValidPath(cfgStr) {
-		if err := config.Init(cfgStr); err != nil {
-			ebridge.CallHandle(uint(mode), uintptr(handle), ErrorRID, "error", []byte(err.Error()))
-			return -1
-		}
-	} else {
-		if err := config.InitConfig([]byte(cfgStr)); err != nil {
-			ebridge.CallHandle(uint(mode), uintptr(handle), ErrorRID, "error", []byte(err.Error()))
-			return -1
-		}
-	}
+	goCfg := ebridge.TCharGoString(unsafe.Pointer(cfg))
 
-	cb := func(rid uint64, uri string, body []byte) {
+	err := initServer(goCfg, func(rid uint64, uri string, body []byte) {
 		ebridge.CallHandle(uint(mode), uintptr(handle), rid, uri, body)
-	}
-
-	err := initServer(cb)
+	})
 	if err != nil {
 		ebridge.CallHandle(uint(mode), uintptr(handle), ErrorRID, "error", []byte(err.Error()))
 		return -1
@@ -158,7 +145,7 @@ func EventLoop(uri *C.TCHAR, szURI C.uint, resp *C.TCHAR, szResp C.uint) C.uint6
 }
 
 // initServer 组装业务Server、Cron和宿主事件桥，业务注册与exe统一使用router.Attach。
-func initServer(cb func(rid uint64, uri string, respBody []byte)) (err error) {
+func initServer(cfg string, cb func(rid uint64, uri string, respBody []byte)) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("panic[initServer]: %v", r)
@@ -166,11 +153,21 @@ func initServer(cb func(rid uint64, uri string, respBody []byte)) (err error) {
 		}
 	}()
 
-	s := framework.Server()
-	router.Attach(s).EnableCronJobs(server.WithCronOutput(os.Stdout))
+	if goutils.IsValidPath(cfg) {
+		if err := config.Init(cfg); err != nil {
+			return fmt.Errorf("init config: %v", err)
+		}
+	} else {
+		if err := config.InitConfig([]byte(cfg)); err != nil {
+			return fmt.Errorf("init config: %v", err)
+		}
+	}
+
+	app := framework.Server()
+	router.Attach(app).EnableCronJobs(server.WithCronOutput(os.Stdout))
 
 	ctx := context.Background()
-	if err := s.StartCron(ctx); err != nil {
+	if err := app.StartCron(ctx); err != nil {
 		return fmt.Errorf("start cron: %w", err)
 	}
 
@@ -179,7 +176,7 @@ func initServer(cb func(rid uint64, uri string, respBody []byte)) (err error) {
 	cBridge = server.CallWrapper(ctx, func(e *server.EventData) {
 		cb(e.RID, e.URI, e.Body)
 	})
-	event := s.Event(server.MethodCall, utils.CallSubject)
+	event := app.Event(server.MethodCall, utils.CallSubject)
 	go func() {
 		if serveErr := event.Serve(ctx, 0, cBridge); serveErr != nil {
 			log.Printf("[msg: event serve stopped] [err: %v]", serveErr)
