@@ -86,12 +86,12 @@ func DefaultClient() *httpclient.Client {
 	return client
 }
 
-type RPCModel[T any] struct {
+type RPCModel struct {
 	BaseURL string
 	IPs     []netip.Addr
 }
 
-func (mdl *RPCModel[T]) Request(ctx framework.Context, method string, uri string, headers map[string]string, data []byte) (*T, error) {
+func (mdl *RPCModel) Request[T any](ctx framework.Context, method string, uri string, headers map[string]string, data []byte) (*T, error) {
 	var v T
 	url := strings.TrimRight(mdl.BaseURL, "/") + "/" + strings.TrimLeft(uri, "/")
 
