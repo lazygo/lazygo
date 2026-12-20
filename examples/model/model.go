@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lazygo/lazygo/cache"
@@ -86,9 +87,32 @@ func DefaultClient() *httpclient.Client {
 	return client
 }
 
+type RequestError struct {
+	Status int
+	Errno  int
+	Err    error
+}
+
+func (re *RequestError) Error() string {
+	return re.Err.Error()
+}
+
+// Unwrap 支持 errors.Is/As 穿透到底层错误（如 context.DeadlineExceeded）
+func (re *RequestError) Unwrap() error {
+	return re.Err
+}
+
 type RPCModel struct {
 	BaseURL string
 	IPs     []netip.Addr
+	time    atomic.Pointer[time.Time]
+}
+
+func (mdl *RPCModel) Time() time.Time {
+	if value := mdl.time.Load(); value != nil {
+		return *value
+	}
+	return time.Time{}
 }
 
 func (mdl *RPCModel) Request[T any](ctx framework.Context, method string, uri string, headers map[string]string, data []byte) (*T, error) {
@@ -114,7 +138,7 @@ func (mdl *RPCModel) Request[T any](ctx framework.Context, method string, uri st
 	body, status, err := DefaultClient().Request(ctx, method, url, data, headers)
 	ctx.Logger().DebugContext(ctx, "rpc response", "body", string(body))
 	if err != nil {
-		return nil, errors.Join(ErrRequestFail, err)
+		return nil, &RequestError{Status: status, Errno: 0, Err: fmt.Errorf("%w %s %w", ErrRequestFail, url, err)}
 	}
 	var resp struct {
 		BaseResp
@@ -122,15 +146,15 @@ func (mdl *RPCModel) Request[T any](ctx framework.Context, method string, uri st
 	}
 	err = json.Unmarshal(body, &resp)
 	if err != nil {
-		return nil, errors.Join(ErrInvaildContent, err)
+		return nil, &RequestError{Status: status, Errno: resp.Errno, Err: errors.Join(ErrInvaildContent, err)}
 	}
 	if resp.Errno != 0 {
-		return nil, fmt.Errorf("%w: %s", ErrRequestApiFail, resp.Msg)
+		return nil, &RequestError{Status: status, Errno: resp.Errno, Err: fmt.Errorf("%w: %s", ErrRequestApiFail, resp.Msg)}
 	}
 	if status != http.StatusOK {
-		return nil, fmt.Errorf("%w: %s", ErrRequestApiFail, "network error")
+		return nil, &RequestError{Status: status, Errno: resp.Errno, Err: fmt.Errorf("%w: %s", ErrRequestApiFail, "network error")}
 	}
-
+	mdl.time.Store(new(time.Unix(resp.BaseResp.Time, 0)))
 	err = json.Unmarshal(resp.Data, &v)
 	return &v, err
 }
