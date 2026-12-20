@@ -106,17 +106,16 @@ func (re *RequestError) Unwrap() error {
 type RPCModel struct {
 	BaseURL string
 	IPs     []netip.Addr
-	time    atomic.Pointer[time.Time]
+	token   atomic.Value
+	time    atomic.Value
 }
 
 func (mdl *RPCModel) Time() time.Time {
-	if value := mdl.time.Load(); value != nil {
-		return *value
-	}
-	return time.Time{}
+	value, _ := mdl.time.Load().(time.Time)
+	return value
 }
 
-func (mdl *RPCModel) Request[T any](ctx context.Context, method string, uri string, headers map[string]string, data []byte) (*T, error) {
+func (mdl *RPCModel) Request[T any](ctx context.Context, method string, uri string, headers map[string]string, data []byte) (*T, *RequestError) {
 	var v T
 	url := strings.TrimRight(mdl.BaseURL, "/") + "/" + strings.TrimLeft(uri, "/")
 
@@ -124,7 +123,9 @@ func (mdl *RPCModel) Request[T any](ctx context.Context, method string, uri stri
 	if headers == nil {
 		headers = make(map[string]string)
 	}
-	headers["Authorization"] = "sign"
+	if token := mdl.GetToken(); token != "" {
+		headers["Authorization"] = token
+	}
 
 	var ips []string
 	for _, ip := range mdl.IPs {
@@ -155,7 +156,19 @@ func (mdl *RPCModel) Request[T any](ctx context.Context, method string, uri stri
 	if status != http.StatusOK {
 		return nil, &RequestError{Status: status, Errno: resp.Errno, Err: fmt.Errorf("%w: %s", ErrRequestApiFail, "network error")}
 	}
-	mdl.time.Store(new(time.Unix(resp.BaseResp.Time, 0)))
+	mdl.time.Store(time.Unix(resp.BaseResp.Time, 0))
 	err = json.Unmarshal(resp.Data, &v)
-	return &v, err
+	if err != nil {
+		return nil, &RequestError{Status: status, Errno: resp.Errno, Err: errors.Join(ErrInvaildContent, err)}
+	}
+	return &v, nil
+}
+
+func (mdl *RPCModel) SetToken(token string) {
+	mdl.token.Store(token)
+}
+
+func (mdl *RPCModel) GetToken() string {
+	token, _ := mdl.token.Load().(string)
+	return token
 }
