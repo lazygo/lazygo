@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/lazygo/lazygo/httpclient/httpdns"
+	"github.com/lazygo/pkg/logger"
 	"github.com/patrickmn/go-cache"
 	"go4.org/netipx"
 )
@@ -103,7 +104,7 @@ func (m *Manager) Transport(config *HttpConfig) *http.Transport {
 				} else {
 					ips, err := m.lookupHost(ctx, addr[:separator])
 					if err != nil {
-						loggerFor(ctx, m.logger).ErrorContext(ctx, "resolve DNS failed", "address", addr, "err", err)
+						logger.LoggerFor(ctx, m.logger, "httpclient").ErrorContext(ctx, "resolve DNS failed", "address", addr, "err", err)
 						return nil, fmt.Errorf("resolve dns fail: %w", err)
 					}
 					for _, ip := range ips {
@@ -148,7 +149,7 @@ func (m *Manager) Transport(config *HttpConfig) *http.Transport {
 func (m *Manager) lookupHost(ctx context.Context, host string) ([]netip.Addr, error) {
 
 	var addrs []netip.Addr
-	log := loggerFor(ctx, m.logger)
+	log := logger.LoggerFor(ctx, m.logger, "httpclient")
 
 	if ips, found := dnscache.Get(host); found {
 		log.DebugContext(ctx, "DNS cache hit", "host", host, "addresses", ips.([]netip.Addr))

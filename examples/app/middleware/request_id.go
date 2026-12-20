@@ -7,6 +7,7 @@ import (
 
 	"github.com/lazygo/lazygo/examples/framework"
 	"github.com/lazygo/lazygo/server"
+	"github.com/lazygo/pkg/logger"
 )
 
 // RequestID 添加request_id
@@ -29,7 +30,7 @@ func RequestID(next server.HandlerFunc) server.HandlerFunc {
 		}
 
 		ctx.WithValue(server.HeaderXRequestID, rid)
-		ctx.WithValue(server.LoggerContextKey, ctx.Logger())
+		ctx.WithValue(logger.LoggerContextKey, ctx.Logger())
 		ctx.ResponseWriter().Header().Set(server.HeaderXRequestID, strconv.FormatUint(rid, 10))
 
 		return next(ctx)

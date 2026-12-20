@@ -23,9 +23,6 @@ import (
 	"github.com/lazygo/pkg/logger"
 )
 
-// LoggerContextKey identifies the request-scoped logger in Context values.
-const LoggerContextKey logger.LoggerCtxKey = "request_logger"
-
 type (
 	File struct {
 		File       multipart.File

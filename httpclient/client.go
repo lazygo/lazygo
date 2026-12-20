@@ -20,6 +20,7 @@ import (
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
 	"github.com/lazygo/lazygo/server"
+	"github.com/lazygo/pkg/logger"
 )
 
 const (
@@ -149,7 +150,7 @@ func (hc *Client) Request(ctx context.Context, httpMethod string, url string, bo
 		for item := range iplist {
 			ip, err := netip.ParseAddr(item)
 			if err != nil {
-				loggerFor(ctx, hc.logger).ErrorContext(ctx, "invalid specified IP header",
+				logger.LoggerFor(ctx, hc.logger, "httpclient").ErrorContext(ctx, "invalid specified IP header",
 					"header", HeaderSpecifiedIP,
 					"value", specified,
 					"address", item,

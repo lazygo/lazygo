@@ -53,8 +53,8 @@ github.com/klauspost/compress v1.20.5 h1:rJj5VjH4xQxbnLphg6eqUcDxRFCw1jpMdDY9qXl
 github.com/klauspost/compress v1.20.5/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
 github.com/klauspost/cpuid/v2 v2.4.0 h1:S6Hrbc7+ywsr0r+RLapfGBHfyefhCTwEh3A0tV913Dw=
 github.com/klauspost/cpuid/v2 v2.4.0/go.mod h1:19jmZ9mjzoF//ddRSUsv0zfBTJWh3QJh9FNxZTMrGxU=
-github.com/lazygo/pkg v0.0.0-20261220142055-bb6cf5bb3f14 h1:T1UdwXMLr9+2aX01UjpSDnD15dQpLHnlw0m/6xpekdk=
-github.com/lazygo/pkg v0.0.0-20261220142055-bb6cf5bb3f14/go.mod h1:oCdSu2Z4vOGfFs+VaTsv8fou/20AyRsMvmgUxbX8ZzA=
+github.com/lazygo/pkg v0.0.0-20261220190055-39561125e609 h1:sMyoSmPGKFHRCgcujWJwRT+IFpm3NJAn1Bq579LIui0=
+github.com/lazygo/pkg v0.0.0-20261220190055-39561125e609/go.mod h1:oCdSu2Z4vOGfFs+VaTsv8fou/20AyRsMvmgUxbX8ZzA=
 github.com/lufia/plan9stats v0.0.0-20261101121723-be84dd9509a0 h1:bGmNmV0W+HWMJyDOXmbY2InjV33LK59X9ClO7AU/8e8=
 github.com/lufia/plan9stats v0.0.0-20261101121723-be84dd9509a0/go.mod h1:autxFIvghDt3jPTLoqZ9OZ7s9qTGNAWmYCjVFWPX/zg=
 github.com/mattn/go-sqlite3 v1.14.53 h1:mnTM0owzUMrKuLo+0w51NUiB0ir2Fo7kFXlPt/l3BGs=

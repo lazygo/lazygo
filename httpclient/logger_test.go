@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lazygo/lazygo/server"
+	"github.com/lazygo/pkg/logger"
 )
 
 func TestRequestLoggerSurvivesContextWrapping(t *testing.T) {
@@ -23,7 +23,7 @@ func TestRequestLoggerSurvivesContextWrapping(t *testing.T) {
 
 	var requestOutput bytes.Buffer
 	requestLog := slog.New(slog.NewJSONHandler(&requestOutput, &slog.HandlerOptions{Level: slog.LevelDebug})).With("request_id", "request-1")
-	requestCtx := context.WithValue(context.Background(), server.LoggerContextKey, requestLog)
+	requestCtx := context.WithValue(context.Background(), logger.LoggerContextKey, requestLog)
 	ctx, cancel := context.WithTimeout(requestCtx, time.Second)
 	defer cancel()
 	if _, err := manager.lookupHost(ctx, host); err != nil {

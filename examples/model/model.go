@@ -1,9 +1,11 @@
 package model
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/netip"
@@ -13,7 +15,6 @@ import (
 	"time"
 
 	"github.com/lazygo/lazygo/cache"
-	"github.com/lazygo/lazygo/examples/framework"
 	"github.com/lazygo/lazygo/httpclient"
 	"github.com/lazygo/lazygo/redis"
 	"github.com/lazygo/lazygo/sqldb"
@@ -115,7 +116,7 @@ func (mdl *RPCModel) Time() time.Time {
 	return time.Time{}
 }
 
-func (mdl *RPCModel) Request[T any](ctx framework.Context, method string, uri string, headers map[string]string, data []byte) (*T, error) {
+func (mdl *RPCModel) Request[T any](ctx context.Context, method string, uri string, headers map[string]string, data []byte) (*T, error) {
 	var v T
 	url := strings.TrimRight(mdl.BaseURL, "/") + "/" + strings.TrimLeft(uri, "/")
 
@@ -133,10 +134,10 @@ func (mdl *RPCModel) Request[T any](ctx framework.Context, method string, uri st
 		headers[httpclient.HeaderSpecifiedIP] = strings.Join(ips, ",")
 	}
 
-	ctx.Logger().DebugContext(ctx, "rpc request", "method", method, "url", url, "headers", headers)
-
+	log := logger.LoggerFor(ctx, slog.Default(), "model")
+	log.DebugContext(ctx, "rpc request", "method", method, "url", url, "headers", headers)
 	body, status, err := DefaultClient().Request(ctx, method, url, data, headers)
-	ctx.Logger().DebugContext(ctx, "rpc response", "body", string(body))
+	log.DebugContext(ctx, "rpc response", "body", string(body))
 	if err != nil {
 		return nil, &RequestError{Status: status, Errno: 0, Err: fmt.Errorf("%w %s %w", ErrRequestFail, url, err)}
 	}
