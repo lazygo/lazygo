@@ -62,11 +62,6 @@ func (m *RedisModel) client(name string) *goredis.Client {
 	return instance
 }
 
-type RPCModel struct {
-	BaseURL string
-	IPs     []netip.Addr
-}
-
 var (
 	client     *httpclient.Client
 	clientOnce sync.Once
@@ -85,7 +80,13 @@ func DefaultClient() *httpclient.Client {
 	return client
 }
 
-func (mdl *RPCModel) Request(ctx framework.Context, method string, uri string, data []byte, v any) error {
+type RPCModel[T any] struct {
+	BaseURL string
+	IPs     []netip.Addr
+}
+
+func (mdl *RPCModel[T]) Request(ctx framework.Context, method string, uri string, data []byte) (*T, error) {
+	var v T
 	url := strings.TrimRight(mdl.BaseURL, "/") + "/" + strings.TrimLeft(uri, "/")
 
 	headers := map[string]string{"Authorization": "sign"}
@@ -103,7 +104,7 @@ func (mdl *RPCModel) Request(ctx framework.Context, method string, uri string, d
 	body, status, err := DefaultClient().Request(ctx, method, url, data, headers)
 	ctx.Logger().DebugContext(ctx, "rpc response", "body", string(body))
 	if err != nil {
-		return errors.Join(ErrRequestFail, err)
+		return nil, errors.Join(ErrRequestFail, err)
 	}
 	var resp struct {
 		BaseResp
@@ -111,16 +112,15 @@ func (mdl *RPCModel) Request(ctx framework.Context, method string, uri string, d
 	}
 	err = json.Unmarshal(body, &resp)
 	if err != nil {
-		return errors.Join(ErrInvaildContent, err)
+		return nil, errors.Join(ErrInvaildContent, err)
 	}
 	if resp.Errno != 0 {
-		return fmt.Errorf("%w: %s", ErrRequestApiFail, resp.Msg)
+		return nil, fmt.Errorf("%w: %s", ErrRequestApiFail, resp.Msg)
 	}
 	if status != http.StatusOK {
-		return fmt.Errorf("%w: %s", ErrRequestApiFail, "network error")
+		return nil, fmt.Errorf("%w: %s", ErrRequestApiFail, "network error")
 	}
-	if v == nil {
-		return nil
-	}
-	return json.Unmarshal(resp.Data, v)
+
+	err = json.Unmarshal(resp.Data, &v)
+	return &v, err
 }
