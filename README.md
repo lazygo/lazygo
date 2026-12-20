@@ -758,21 +758,23 @@ TOML 中每出现一个 `[[logger.instances]]` 就新增一条独立日志管线
 - `file`：支持 `max_size`、`max_lines`、`daily`、`hourly` 轮转，以及 `max_files`、`max_days`、`max_hours` 保留策略。
 - `console`：默认写入 stdout，可设置 `option = {output = "stderr"}`。
 
-代码级限频可使用 `logger.InfoEvery`。它在日志进入任何后端之前，按显式 key 和时间间隔限制 Info 日志；相同 key 的下一次放行会携带 `suppressed_count`：
+代码级限频可使用 `logger.LogEvery`，按显式 key、日志级别和时间间隔在日志进入任何后端之前限流；相同 key 的下一次放行会携带 `suppressed_count`：
 
 ```go
-logger.InfoEvery(ctx.Logger(), "ticker.read", time.Minute,
+logger.LogEvery(ctx, ctx.Logger(), slog.LevelWarn, "ticker.read", time.Minute,
     "read websocket message", "value", value,
 )
 ```
 
-后端 `limit` 按静态消息分别限制每个后端，`InfoEvery` 则按调用方指定的 key 统一限制，因此相同消息可以使用不同 key，不同消息也可以共享一个 key。`interval <= 0` 表示不限频，`log == nil` 时使用 `slog.Default()`。
+`DebugEvery`、`InfoEvery`、`WarnEvery`、`ErrorEvery` 是对应级别的便捷封装，使用 `context.Background()`；需要传递请求 context 时使用 `LogEvery`。
+
+后端 `limit` 按静态消息分别限制每个后端，`LogEvery` 系列则按调用方指定的 key 统一限制，因此相同消息可以使用不同 key，不同消息也可以共享一个 key。`interval <= 0` 表示不限频，`log == nil` 时使用 `slog.Default()`，传入 nil context 时使用 `context.Background()`。
 
 `logger.Logger` 同时实现 `Write([]byte) (int, error)`，原始字节会作为一条 Info 消息进入统一路由。通过 `logger.Register` 可在初始化前注册其他 Backend，例如对象存储；Backend 接收 slog 序列化后的字节，并实现 `Flush` 和 `Close`。
 
 进程退出前应调用 `logger.Close(ctx)`，等待异步队列排空并关闭后端。
 
-Cron Runner 和 HTTPClient Manager 持有各自的 `*slog.Logger`，并自动添加 `component` 字段；可通过 `cron.WithLogger(log)`、`httpclient.WithLogger(log)` 注入应用 logger。RequestID 中间件会将带 `request_id` 的请求 logger 写入请求 context，HTTPClient 优先使用该 logger，因此同一请求内的 DNS 和 RPC 日志可以关联；后台任务没有请求 logger 时回退到组件 logger，不会复用其他请求的字段。
+Cron Runner 和 HTTPClient Manager 持有各自的 `*slog.Logger`，并自动添加 `component` 字段。`logger.Init` 已将默认实例同步到 `slog.Default()`，使用默认实例时无需重复注入；需要独立日志实例或额外字段时，可通过 `cron.WithLogger(log)`、`httpclient.WithLogger(log)` 注入。RequestID 中间件会将带 `request_id` 的请求 logger 写入请求 context，HTTPClient 优先使用该 logger，因此同一请求内的 DNS 和 RPC 日志可以关联；后台任务没有请求 logger 时回退到组件 logger，不会复用其他请求的字段。
 
 ## 模型
 
