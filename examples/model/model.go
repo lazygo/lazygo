@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/lazygo/lazygo/httpclient"
 	"github.com/lazygo/lazygo/redis"
 	"github.com/lazygo/lazygo/sqldb"
+	"github.com/lazygo/pkg/logger"
 	goredis "github.com/redis/go-redis/v9"
 )
 
@@ -69,10 +71,14 @@ var (
 
 func DefaultClient() *httpclient.Client {
 	clientOnce.Do(func() {
+		options := make([]httpclient.Option, 0, 1)
+		if appLog, err := logger.Default(); err == nil {
+			options = append(options, httpclient.WithLogger(appLog.Logger))
+		}
 		client = httpclient.New(&httpclient.Config{
 			// DNSResolverAddr:"",
 			HTTPDNSAdapter: "baidu",
-		}).Client(&httpclient.HttpConfig{
+		}, options...).Client(&httpclient.HttpConfig{
 			Timeout:             10 * time.Second,
 			MaxIdleConnsPerHost: 20,
 		})
@@ -85,11 +91,15 @@ type RPCModel[T any] struct {
 	IPs     []netip.Addr
 }
 
-func (mdl *RPCModel[T]) Request(ctx framework.Context, method string, uri string, data []byte) (*T, error) {
+func (mdl *RPCModel[T]) Request(ctx framework.Context, method string, uri string, headers map[string]string, data []byte) (*T, error) {
 	var v T
 	url := strings.TrimRight(mdl.BaseURL, "/") + "/" + strings.TrimLeft(uri, "/")
 
-	headers := map[string]string{"Authorization": "sign"}
+	headers = maps.Clone(headers)
+	if headers == nil {
+		headers = make(map[string]string)
+	}
+	headers["Authorization"] = "sign"
 
 	var ips []string
 	for _, ip := range mdl.IPs {
