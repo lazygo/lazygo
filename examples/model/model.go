@@ -132,8 +132,10 @@ type RPCModel struct {
 }
 
 func (mdl *RPCModel) Time() time.Time {
-	value, _ := mdl.time.Load().(time.Time)
-	return value
+	if value := mdl.time.Load(); value != nil {
+		return value.(time.Time)
+	}
+	return time.Time{}
 }
 
 func (mdl *RPCModel) Request[T any](ctx context.Context, method string, uri string, headers map[string]string, data []byte) (*T, *RequestError) {
@@ -190,6 +192,8 @@ func (mdl *RPCModel) SetToken(token string) {
 }
 
 func (mdl *RPCModel) GetToken() string {
-	token, _ := mdl.token.Load().(string)
-	return token
+	if value := mdl.token.Load(); value != nil {
+		return value.(string)
+	}
+	return ""
 }
