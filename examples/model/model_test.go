@@ -24,9 +24,15 @@ func TestRPCModelTimeFromResponse(t *testing.T) {
 
 func TestRequestErrorUnwrap(t *testing.T) {
 	sentinel := errors.New("request failed")
-	err := &RequestError{Status: 500, Errno: 1001, Err: sentinel}
+	err := NewRequestError(500, 1001, sentinel)
 	if !errors.Is(err, sentinel) {
 		t.Fatal("RequestError does not unwrap the underlying error")
+	}
+	if got := err.Error(); got != "request failed" {
+		t.Fatalf("Error() = %q, want %q", got, "request failed")
+	}
+	if err.Status() != 500 || err.Errno() != 1001 {
+		t.Fatalf("Status()/Errno() = %d/%d, want 500/1001", err.Status(), err.Errno())
 	}
 }
 

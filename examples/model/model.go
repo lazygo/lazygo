@@ -89,18 +89,39 @@ func DefaultClient() *httpclient.Client {
 }
 
 type RequestError struct {
-	Status int
-	Errno  int
-	Err    error
+	status int
+	errno  int
+	err    error
+}
+
+func NewRequestError(status int, errno int, err error) *RequestError {
+	return &RequestError{
+		status: status,
+		errno:  errno,
+		err:    err,
+	}
+}
+
+func (re *RequestError) Status() int {
+	return re.status
+}
+
+func (re *RequestError) Errno() int {
+	return re.errno
 }
 
 func (re *RequestError) Error() string {
-	return re.Err.Error()
+	e := re.err.Error()
+	i := strings.LastIndex(e, ":")
+	if i == -1 {
+		return e
+	}
+	return e[i:]
 }
 
 // Unwrap 支持 errors.Is/As 穿透到底层错误（如 context.DeadlineExceeded）
 func (re *RequestError) Unwrap() error {
-	return re.Err
+	return re.err
 }
 
 type RPCModel struct {
@@ -140,7 +161,7 @@ func (mdl *RPCModel) Request[T any](ctx context.Context, method string, uri stri
 	body, status, err := DefaultClient().Request(ctx, method, url, data, headers)
 	log.DebugContext(ctx, "rpc response", "body", string(body))
 	if err != nil {
-		return nil, &RequestError{Status: status, Errno: 0, Err: fmt.Errorf("%w %s %w", ErrRequestFail, url, err)}
+		return nil, NewRequestError(status, -1, fmt.Errorf("%w %s %w", ErrRequestFail, url, err))
 	}
 	var resp struct {
 		BaseResp
@@ -148,18 +169,18 @@ func (mdl *RPCModel) Request[T any](ctx context.Context, method string, uri stri
 	}
 	err = json.Unmarshal(body, &resp)
 	if err != nil {
-		return nil, &RequestError{Status: status, Errno: resp.Errno, Err: errors.Join(ErrInvaildContent, err)}
+		return nil, NewRequestError(status, resp.Errno, errors.Join(ErrInvaildContent, err))
 	}
 	if resp.Errno != 0 {
-		return nil, &RequestError{Status: status, Errno: resp.Errno, Err: fmt.Errorf("%w: %s", ErrRequestApiFail, resp.Msg)}
+		return nil, NewRequestError(status, resp.Errno, fmt.Errorf("%w: %s", ErrRequestApiFail, resp.Msg))
 	}
 	if status != http.StatusOK {
-		return nil, &RequestError{Status: status, Errno: resp.Errno, Err: fmt.Errorf("%w: %s", ErrRequestApiFail, "network error")}
+		return nil, NewRequestError(status, resp.Errno, fmt.Errorf("%w: %s", ErrRequestApiFail, "network error"))
 	}
 	mdl.time.Store(time.Unix(resp.BaseResp.Time, 0))
 	err = json.Unmarshal(resp.Data, &v)
 	if err != nil {
-		return nil, &RequestError{Status: status, Errno: resp.Errno, Err: errors.Join(ErrInvaildContent, err)}
+		return nil, NewRequestError(status, resp.Errno, errors.Join(ErrInvaildContent, err))
 	}
 	return &v, nil
 }
