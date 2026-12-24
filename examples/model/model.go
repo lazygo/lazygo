@@ -17,6 +17,7 @@ import (
 	"github.com/lazygo/lazygo/cache"
 	"github.com/lazygo/lazygo/httpclient"
 	"github.com/lazygo/lazygo/redis"
+	"github.com/lazygo/lazygo/server"
 	"github.com/lazygo/lazygo/sqldb"
 	"github.com/lazygo/pkg/logger"
 	goredis "github.com/redis/go-redis/v9"
@@ -149,6 +150,9 @@ func (mdl *RPCModel) Request[T any](ctx context.Context, method string, uri stri
 	if token := mdl.GetToken(); token != "" {
 		headers["Authorization"] = token
 	}
+	if headers["Content-Type"] == "" && method == http.MethodPost {
+		headers["Content-Type"] = server.MIMEApplicationForm
+	}
 
 	var ips []string
 	for _, ip := range mdl.IPs {
@@ -180,6 +184,9 @@ func (mdl *RPCModel) Request[T any](ctx context.Context, method string, uri stri
 		return nil, NewRequestError(status, resp.Errno, fmt.Errorf("%w: %s", ErrRequestApiFail, "network error"))
 	}
 	mdl.time.Store(time.Unix(resp.BaseResp.Time, 0))
+	if len(resp.Data) == 0 {
+		return &v, nil
+	}
 	err = json.Unmarshal(resp.Data, &v)
 	if err != nil {
 		return nil, NewRequestError(status, resp.Errno, errors.Join(ErrInvaildContent, err))
