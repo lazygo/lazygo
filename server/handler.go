@@ -59,7 +59,7 @@ func AssetHandler(prefix string, assets embed.FS, root string) HandlerFunc {
 	return WrapHandler(http.StripPrefix(prefix, http.FileServer(http.FS(handler))))
 }
 
-func WebSocketWrapper(ctx stdContext.Context, conn *websocket.Conn) ebridge.SendReceiveCloser {
+func WebSocketWrapper(ctx stdContext.Context, conn *websocket.Conn) ebridge.Transport {
 	return ebridge.NewWsBridge(ctx, conn)
 }
 
