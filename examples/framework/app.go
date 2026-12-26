@@ -1,9 +1,6 @@
 package framework
 
 import (
-	"log"
-	"log/slog"
-	"os"
 	"sync"
 
 	"github.com/lazygo/lazygo/server"
@@ -34,9 +31,8 @@ func Server() *server.Server {
 		})
 
 		// 未初始化 lazygo logger 时退化为 stderr。
-		httpServer.Logger = log.New(os.Stderr, "", log.LstdFlags|log.Llongfile)
 		if log, err := logger.Default(); err == nil {
-			httpServer.Logger = slog.NewLogLogger(log.Handler(), slog.LevelError)
+			httpServer.Logger = log.Logger
 		}
 	})
 	return httpServer

@@ -187,7 +187,7 @@ func (c *context) Bind(v any) error {
 	// result pointer value
 	rpv := reflect.ValueOf(v)
 	if rpv.Kind() != reflect.Ptr || rpv.IsNil() {
-		c.s().Logger.Println("bind value not a pointer")
+		c.s().Logger.ErrorContext(c, "bind value not a pointer")
 		return ErrInternalServerError
 	}
 
@@ -285,7 +285,7 @@ func (c *context) Bind(v any) error {
 	// result value
 	rv := rpv.Elem()
 	if rv.Kind() != reflect.Struct {
-		c.s().Logger.Println("bind value not a struct pointer")
+		c.s().Logger.ErrorContext(c, "bind value not a struct pointer")
 		return ErrInternalServerError
 	}
 

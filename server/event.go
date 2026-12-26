@@ -167,9 +167,8 @@ func (e *Event) handle(ctx stdContext.Context, src ebridge.Transport, req *Event
 		c.SetRequest(&http.Request{})
 		c.SetResponseWriter(NewResponseWriter(w))
 		c.Error(err)
+		e.server.Logger.ErrorContext(c, "new websocket request error", "err", err)
 		e.server.ReleaseContext(c)
-
-		e.server.Logger.Printf("[msg: new websocket request error] [err: %v]", err)
 		if buf.Len() > 0 {
 			_ = src.WriteEvent(&EventData{
 				RID:    req.RID,

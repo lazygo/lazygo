@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"runtime/debug"
@@ -38,7 +38,6 @@ type Server struct {
 	middleware       []MiddlewareFunc
 	maxParam         *int
 	router           *Router
-	notFoundHandler  HandlerFunc
 	pool             sync.Pool
 	eventManager     *eventManager
 	cronManager      *cronManager
@@ -47,7 +46,7 @@ type Server struct {
 	Debug            bool
 	HTTPErrorHandler HTTPErrorHandler
 	HTTPOKHandler    HTTPOKHandler
-	Logger           *log.Logger
+	Logger           *slog.Logger
 	ListenerNetwork  string
 	httpMu           sync.Mutex
 	httpRunning      bool
@@ -89,6 +88,7 @@ func New() (s *Server) {
 	s.Http.Handler = s
 	s.HTTPOKHandler = s.DefaultHTTPOKHandler
 	s.HTTPErrorHandler = s.DefaultHTTPErrorHandler
+	s.Logger = slog.Default()
 	s.pool.New = func() any {
 		return s.newContext(nil, nil)
 	}
@@ -298,7 +298,7 @@ func (s *Server) Start(ctx stdContext.Context, address string) error {
 func (s *Server) listenAndServe(ctx stdContext.Context, h *http.Server) (err error) {
 	// Setup
 	if s.Logger != nil {
-		h.ErrorLog = s.Logger
+		h.ErrorLog = slog.NewLogLogger(s.Logger.Handler(), slog.LevelError)
 	}
 	h.Handler = s
 	h.BaseContext = func(l net.Listener) stdContext.Context {
